@@ -12,6 +12,10 @@ write:
   allow: ["${TA_ADMIN,,}/terracotta-army", "${TA_ADMIN,,}/ta-policy"]
   max_ttl: 2h
   default_ttl: 30m
+  push:
+    # Push tokens may also read checks, Actions runs and statuses (`ws ci`). Needs the Pusher App's Checks, Actions and
+    # Commit statuses read-only permissions, accepted on every installation, or every push token mint fails.
+    ci_read: true
 limits:
   grants_per_day: 20
   mints_per_day: 60
