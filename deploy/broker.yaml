@@ -2,11 +2,10 @@
 # and the broker applies it within about a minute. An invalid file is ignored; the last good one
 # keeps serving. Patterns are owner/repo globs. ${TA_ADMIN} is substituted by Flux from cluster-settings.
 read:
-  # Every repo the reader App is installed on is standing-readable, except the standing.deny ones (deny wins).
-  implied: true
+  # Standing read is an explicit list: a private repo is only here because a policy PR put it here. Public repos
+  # need no entry (git falls back to anonymous HTTPS); anything else is an ad hoc grant, approved on the phone.
   standing:
     allow: ["${TA_ADMIN,,}/terracotta-army", "${TA_ADMIN,,}/ta-policy"] # ta-policy: so the agent can propose changes
-    deny: ["${TA_ADMIN,,}/homelab-k3s-flux"] # sealed secrets and cluster layout: ad hoc read only
   adhoc:
     allow: ["${TA_ADMIN,,}/*"]
     max_ttl: 4h
