@@ -2,8 +2,11 @@
 # and the broker applies it within about a minute. An invalid file is ignored; the last good one
 # keeps serving. Patterns are owner/repo globs. ${TA_ADMIN} is substituted by Flux from cluster-settings.
 read:
+  # Every repo the reader App is installed on is standing-readable, except the standing.deny ones (deny wins).
+  implied: true
   standing:
     allow: ["${TA_ADMIN,,}/terracotta-army", "${TA_ADMIN,,}/ta-policy"] # ta-policy: so the agent can propose changes
+    deny: ["${TA_ADMIN,,}/homelab-k3s-flux"] # sealed secrets and cluster layout: ad hoc read only
   adhoc:
     allow: ["${TA_ADMIN,,}/*"]
     max_ttl: 4h
@@ -12,6 +15,10 @@ write:
   allow: ["${TA_ADMIN,,}/terracotta-army", "${TA_ADMIN,,}/ta-policy"]
   max_ttl: 2h
   default_ttl: 30m
+  push:
+    # Push tokens may also read checks, Actions runs and statuses (`ws ci`). Needs the Pusher App's Checks, Actions and
+    # Commit statuses read-only permissions, accepted on every installation, or every push token mint fails.
+    ci_read: true
 limits:
   grants_per_day: 20
   mints_per_day: 60
