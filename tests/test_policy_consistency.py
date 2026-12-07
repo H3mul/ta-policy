@@ -27,5 +27,35 @@ class Consistency(unittest.TestCase):
         self.assertTrue(pr is None or pr not in lists)
 
 
+try:
+    from terracotta_general import ruleset as broker
+    from terracotta_general.policy import Profile
+except ImportError:  # runs in policy-lint, where the broker is installed at BROKER_REF
+    broker = None
+
+
+@unittest.skipIf(broker is None, "terracotta_general not installed")
+class Parity(unittest.TestCase):
+    """18.7: what the tool writes is confined by the broker's own check, for every profile."""
+
+    def test_tool_rulesets_pass_the_brokers_confined(self):
+        for kind in ("standard", "critical", "policy"):
+            found = ro.rulesets_for(profile=kind)
+            self.assertIsNone(broker.confined(Profile(), found, kind=kind), kind)
+            self.assertIsNone(ro.confined(found, profile=kind), kind)
+
+    def test_both_reject_the_same_always_bypass_for_critical(self):
+        found = ro.rulesets_for(profile="critical")
+        for r in found:
+            r["bypass_actors"][0]["bypass_mode"] = "always"
+        self.assertTrue(broker.confined(Profile(), found, kind="critical"))
+        self.assertTrue(ro.confined(found, profile="critical"))
+
+    def test_the_tool_builds_what_the_broker_builds(self):
+        want = [broker.build(Profile())[i] for i in (0, 1)]
+        got = ro.rulesets_for()[:2]
+        self.assertEqual([ro._norm(x) for x in want], [ro._norm(x) for x in got])
+
+
 if __name__ == "__main__":
     unittest.main()
