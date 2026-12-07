@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
 
-    onboard.py OWNER/REPO... [--apply] [--pr] [--pusher-app SLUG] [--reader-app SLUG] [--policy deploy/broker.yaml]
+    onboard.py OWNER/REPO... [--apply] [--pr] [--pusher-app SLUG --reader-app SLUG] [--policy deploy/broker.yaml]
 
 Uses your `gh` login (`gh auth token`; never the environment's token, never sent anywhere but api.github.com).
 Default is a dry run: it reads the repos, prints what it would change and the policy edit it would draft.
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import pathlib
 import re
 import subprocess
@@ -106,6 +105,17 @@ def add_to_list(text: str, key: str, items: list[str]) -> str | None:
         return "\n".join(lines)
     lines[end:end] = [f"{ind}{key}:", *(f"{ind}  - {x}" for x in items)]
     return "\n".join(lines)
+
+
+def app_slugs(text: str) -> dict[str, str]:
+    """`apps.<role>.slug` from the policy file's flow or block layout (no YAML library here); {} if absent."""
+    out = {}
+    for role in ("reader", "pusher"):
+        m = (re.search(rf"^\s+{role}:\s*\{{[^}}\n]*\bslug:\s*['\"]?([\w-]+)", text, re.M)
+             or re.search(rf"^\s+{role}:\s*\n(?:\s+\w+:.*\n)*?\s+slug:\s*['\"]?([\w-]+)", text, re.M))
+        if m:
+            out[role] = m.group(1)
+    return out
 
 
 def gh_token(run: Callable[..., object] = subprocess.run) -> str:
@@ -212,12 +222,14 @@ def main(argv: list[str], call: Call | None = None) -> int:
     p.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
     p.add_argument("--pr", action="store_true", help="with --apply: push the branch and open the pull request")
     p.add_argument("--policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml")
-    p.add_argument("--pusher-app", default=os.environ.get("TA_PUSHER_APP", ""), help="the Pusher App's slug")
-    p.add_argument("--reader-app", default=os.environ.get("TA_READER_APP", ""), help="the Reader App's slug")
+    p.add_argument("--pusher-app", help="the Pusher App's slug (default: apps.pusher.slug in the policy)")
+    p.add_argument("--reader-app", help="the Reader App's slug (default: apps.reader.slug in the policy)")
     a = p.parse_args(argv)
-    apps = {"Pusher": a.pusher_app, "Reader": a.reader_app}
+    known = app_slugs(a.policy.read_text()) if a.policy.exists() else {}
+    apps = {"Pusher": a.pusher_app or known.get("pusher", ""), "Reader": a.reader_app or known.get("reader", "")}
     if not all(apps.values()):
-        print("name both Apps: --pusher-app and --reader-app (or TA_PUSHER_APP / TA_READER_APP)", file=sys.stderr)
+        print(f"name both Apps: apps.reader.slug and apps.pusher.slug in {a.policy.name}, or --pusher-app and --reader-app",
+              file=sys.stderr)
         return 2
     if call is None:
         token = gh_token()

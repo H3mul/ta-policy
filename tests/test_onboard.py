@@ -68,6 +68,15 @@ class Rulesets(unittest.TestCase):
         self.assertIn("tags", onboard.confined(hidden))
 
 
+class Slugs(unittest.TestCase):
+    def test_read_from_the_policys_apps_block(self):
+        flow = "apps:\n  reader: {client_id: Iv1.r, slug: ta-reader}\n  pusher: {client_id: Iv1.p, slug: 'ta-pusher'}\nread: {}\n"
+        block = "apps:\n  reader:\n    client_id: Iv1.r\n    slug: ta-reader\n  pusher:\n    slug: ta-pusher\n"
+        for text in (flow, block):
+            self.assertEqual(onboard.app_slugs(text), {"reader": "ta-reader", "pusher": "ta-pusher"})
+        self.assertEqual(onboard.app_slugs(POLICY), {})
+
+
 class Edit(unittest.TestCase):
     def test_starts_both_lists_under_push_and_keeps_the_rest(self):
         t = onboard.add_to_list(POLICY, "allow", ["h3mul/x"])
