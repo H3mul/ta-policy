@@ -383,17 +383,34 @@ def make_fork(call: Call, login: str, upstream: str, dest: str | None, apply: bo
 _SECRET = re.compile(r"secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_]|secrets:\s*inherit")
 
 
-def ci_findings(call: Call, repo: str) -> list[str]:
-    """Workflows a critical repo may not have: ones that can reach a secret and do not keep `ta/**` out of their push
-    trigger (static-only CI, A11). Listed, never edited."""
+def static_names(text: str, repo: str) -> list[str]:
+    """Workflow files the policy lists as static for `repo` (`write.push.static_workflows`); ponytail: any file name in
+    the block counts, whichever repo it sits under, since the broker re-checks per repo at mint."""
+    lines = text.split("\n")
+    loc = _find(lines, ("write", "push", "static_workflows"))
+    return re.findall(r"[\w.-]+\.ya?ml", "\n".join(lines[loc[0]:loc[2]])) if loc else []
+
+
+def ci_findings(call: Call, repo: str, static: list[str] = ()) -> list[str]:
+    """Workflows a critical repo may not have (static-only CI, A11): the broker's own `static_findings` when
+    terracotta_general is importable (policy-lint and `uvx --from` the BROKER_REF pin have it), else a coarser check
+    for secrets without a `ta/**` ignore. Listed, never edited."""
     s, listing = call("GET", f"/repos/{repo}/contents/.github/workflows")
-    out = []
+    out, files = [], {}
     for f in listing if s == 200 and isinstance(listing, list) else []:
         s, d = call("GET", f"/repos/{repo}/contents/.github/workflows/{f.get('name', '')}")
         try:
             text = base64.b64decode(d["content"]).decode() if s == 200 else ""
         except (KeyError, ValueError, TypeError):
             text = ""
+        files[f.get("name", "")] = text
+    try:
+        from terracotta_general import ruleset as broker_ruleset
+        return broker_ruleset.static_findings(files, list(static))
+    except ImportError:
+        pass
+    for name, text in files.items():
+        f = {"name": name}
         if _SECRET.search(text) and not re.search(r"branches-ignore:[^\n]*ta/\*\*|branches-ignore:\s*\n(?:\s+-.*\n)*?\s+-\s*['\"]?ta/\*\*", text):
             out.append(f"{f.get('name')}: uses a secret and does not ignore ta/** pushes: add `branches-ignore: ['ta/**']` or drop the secret")
     return out
@@ -407,6 +424,7 @@ class Onboard:
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
         self.drift: dict[str, list[str]] = {}  # repo -> what differs from the desired state (empty: converged)
         self.private: dict[str, bool] = {}
+        self.static: dict[str, list[str]] = {}  # critical repo -> workflows the policy lists as static
 
     def installations(self) -> list[dict]:
         if self._inst is None:
@@ -438,7 +456,7 @@ class Onboard:
             return False
         repo = info["full_name"].lower()
         self.private[repo] = bool(info.get("private"))
-        if profile == "critical" and (bad := ci_findings(self.call, repo)):
+        if profile == "critical" and (bad := ci_findings(self.call, repo, self.static.get(repo.lower(), []))):
             for b in bad:
                 self.say(f"  FAIL {repo}: critical CI must be static-only: {b}")
             return False
@@ -673,6 +691,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
                 return 1
         else:
             plan[r] = "standard"
+    run.static = {r: static_names(text, r) for r in plan}
     good = {r: pf for r, pf in plan.items() if run.one(r, pf)}
     if not good:
         return 1
