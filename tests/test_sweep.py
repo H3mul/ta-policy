@@ -88,6 +88,12 @@ class Baseline(unittest.TestCase):
         self.assertEqual(bad(run(t)), set())
         t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": [{"actor_type": "RepositoryRole"}]})
         self.assertIn(("branch ruleset", "fail"), bad(run(t)))
+        admin = {"actor_type": "RepositoryRole", "actor_id": 5}
+        t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": [{**admin, "bypass_mode": "pull_request"}]})
+        self.assertNotIn(("branch ruleset", "fail"), bad(run(t)))  # R-D1: PR-mode admin bypass merges, never pushes
+        for actors in ([{**admin, "bypass_mode": "always"}], [{"actor_type": "Integration", "actor_id": 9, "bypass_mode": "pull_request"}]):
+            t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": actors})
+            self.assertIn(("branch ruleset", "fail"), bad(run(t)))  # an always-bypass or any App is a direct-push route
 
     def test_repo_settings(self):
         r = f"/repos/{R}"

@@ -50,6 +50,10 @@ SHA = re.compile(r"^[0-9a-f]{40}$")
 Getter = Callable[[str], tuple[int, object]]
 
 
+def _admin_pr_bypass(a: dict) -> bool:
+    return a.get("actor_type") == "RepositoryRole" and a.get("actor_id") == 5 and a.get("bypass_mode") == "pull_request"
+
+
 @dataclass
 class Result:
     repo: str
@@ -210,7 +214,8 @@ class Sweep:
                  "review conversations need not be resolved", fix, level="warn")
 
     def ruleset(self, branch: str) -> bool:
-        """True if rulesets protect the branch well enough (and no one can bypass them)."""
+        """True if rulesets protect the branch well enough. The only bypass allowed is the admin role in pull-request mode
+        (D20, R-D1): it can merge a PR past its checks but never push the branch."""
         status, rules = self.get(f"/repos/{self.repo}/rules/branches/{branch}")
         if status != 200 or not isinstance(rules, list) or not rules:
             return False
@@ -220,9 +225,10 @@ class Sweep:
         for rid in {x.get("ruleset_id") for x in rules}:
             st, rs = self.get(f"/repos/{self.repo}/rulesets/{rid}")
             if st == 200 and isinstance(rs, dict):
-                bypass += rs.get("bypass_actors") or []
+                bypass += [a for a in rs.get("bypass_actors") or [] if not _admin_pr_bypass(a)]
         self.add("branch ruleset", not missing and not bypass,
-                 (f"rules missing: {sorted(missing)}" if missing else "") + ("; bypass actors exist" if bypass else ""))
+                 (f"rules missing: {sorted(missing)}" if missing else "")
+                 + ("; bypass beyond the admin role in pull-request mode (an `always` bypass or an App counts)" if bypass else ""))
         return True
 
     def actions(self, info: dict) -> None:

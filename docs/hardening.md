@@ -20,7 +20,7 @@ The **administrator** is the repo owner unless `[admin] login` in `hardening/cri
 | Administrators included (`enforce_admins`) | yes | the agent's token acts as you, an administrator: without this it bypasses every rule |
 | No force push, no branch deletion | yes | history on `main` cannot be rewritten or removed |
 | Stale approvals dismissed, conversations resolved | warn | a late push cannot ride an old approval |
-| Branch rulesets instead of classic protection | accepted if they require a PR, block force pushes and deletion, and have **no bypass actors** | same guarantees |
+| Branch rulesets instead of classic protection | accepted if they require a PR, block force pushes and deletion, and have **no bypass actors except the admin role in pull-request mode** (that bypass merges a PR past its checks; nobody, the admin included, pushes the default branch directly: no `always` bypass, no App, no deploy key) | same guarantees |
 | Auto-merge off | yes | a PR must not merge itself the moment checks pass |
 | Secret scanning and push protection on | yes | a pasted token is stopped before it is public |
 | Actions limited to selected actions plus the policy's `allowed_actions`; workflows use nothing else; third-party ones pinned by SHA (`pin_actions`) | yes (`actions = "any"` is accepted with a warning) | a third-party action runs with the repo's secrets |

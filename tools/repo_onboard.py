@@ -42,7 +42,7 @@ Call = Callable[..., tuple[int, object]]  # (method, path, body=None) -> (status
 
 
 def rulesets_for(ns: str = NS) -> list[dict]:
-    bypass = [{"actor_id": ADMIN_ROLE, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+    bypass = [{"actor_id": ADMIN_ROLE, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]
     return [
         {"name": NAMES[0], "target": "branch", "enforcement": "active", "bypass_actors": bypass,
          "conditions": {"ref_name": {"include": ["~ALL"], "exclude": [f"refs/heads/{ns}"]}},
