@@ -2,8 +2,12 @@
 """Repo-onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
 
     repo_onboard.py OWNER/REPO... [--apply] [--pr] [--pusher-app SLUG --reader-app SLUG] [--policy deploy/broker.yaml]
+    repo_onboard.py UPSTREAM/REPO --fork [ORG | ORG/NAME] [--apply] [--pr]    (you do not admin the repo: fork it first)
 
 Uses your `gh` login (`gh auth token`; never the environment's token, never sent anywhere but api.github.com).
+A repo you do not administer is refused with a hint: `--fork` creates (or adopts) your fork of it with your own token
+(default branch only; `--fork ORG` or `--fork ORG/NAME` for an organisation and an optional new name), waits until it
+exists, then onboards the fork; the commit message records the upstream. Nothing else is written to the upstream.
 Default is a dry run: it reads the repos, prints what it would change and the policy edit it would draft.
 `--apply` then, per repo:
   1. writes the rulesets `ta-confinement` and `ta-confinement-tags` (agents: ta/** only; the admin role may bypass),
@@ -149,10 +153,56 @@ def http_call(token: str) -> Call:
     return call
 
 
+def fork_target(login: str, upstream: str, dest: str | None) -> tuple[str, str]:
+    """(owner, name) of the fork: personal by default, `ORG` or `ORG/NAME` for an organisation, optionally renamed."""
+    org, _, name = (dest or "").partition("/")
+    return (org or login, name or upstream.split("/")[1])
+
+
+def make_fork(call: Call, login: str, upstream: str, dest: str | None, apply: bool,
+              say: Callable[[str], None] = print, sleep: Callable[[float], None] = time.sleep) -> str | None:
+    """The fork's full name (adopted if one of this upstream already exists, created if not), or None with the reason said."""
+    s, up = call("GET", f"/repos/{upstream}")
+    if s != 200 or not isinstance(up, dict):
+        say(f"  FAIL {upstream}: cannot see the upstream ({s})")
+        return None
+    upstream = up["full_name"].lower()
+    owner, name = fork_target(login, upstream, dest)
+    full = f"{owner}/{name}".lower()
+    s, have = call("GET", f"/repos/{full}")
+    if s == 200 and isinstance(have, dict):
+        parent = ((have.get("parent") or {}).get("full_name") or "").lower()
+        if have.get("fork") and parent == upstream:
+            say(f"  adopting your existing fork {full} of {upstream}")
+            return full
+        say(f"  FAIL {full} exists and is not a fork of {upstream}: pick another name with --fork {owner}/<name>")
+        return None
+    if not apply:
+        say(f"  would fork {upstream} to {full} (default branch only)")
+        return full
+    body: dict = {"default_branch_only": True}
+    if owner.lower() != login.lower():
+        body["organization"] = owner
+    if name.lower() != upstream.split("/")[1]:
+        body["name"] = name
+    s, d = call("POST", f"/repos/{upstream}/forks", body)
+    if s not in (200, 202):
+        say(f"  FAIL forking {upstream} gave {s}: {(d or {}).get('message', 'no message') if isinstance(d, dict) else d}")
+        return None
+    for _ in range(30):
+        if call("GET", f"/repos/{full}")[0] == 200:
+            say(f"  forked {upstream} to {full}")
+            return full
+        sleep(2)
+    say(f"  FAIL the fork {full} did not appear within a minute: re-run to adopt it once it exists")
+    return None
+
+
 class Onboard:
     def __init__(self, call: Call, apps: dict[str, str], apply: bool, say: Callable[[str], None] = print):
         self.call, self.apps, self.apply, self.say = call, apps, apply, say
         self._inst: list[dict] | None = None
+        self.upstream: dict[str, str] = {}  # fork -> the repo it was forked from
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
 
     def installations(self) -> list[dict]:
@@ -165,7 +215,8 @@ class Onboard:
         """True if the repo is (or, in a dry run, would be) fit for the policy edit."""
         s, info = self.call("GET", f"/repos/{repo}")
         if s != 200 or not isinstance(info, dict) or not (info.get("permissions") or {}).get("admin"):
-            self.say(f"  FAIL {repo}: cannot see it, or your login is not an admin there ({s})")
+            self.say(f"  FAIL {repo}: cannot see it, or your login is not an admin there ({s}). "
+                     f"To write to a repo you do not own, fork it: repo_onboard.py {repo} --fork")
             return False
         repo = info["full_name"].lower()
         s, listed = self.call("GET", f"/repos/{repo}/rulesets?per_page=100&includes_parents=false")
@@ -199,7 +250,8 @@ class Onboard:
                 self.say(f"  FAIL {repo}: adding it to the {role} App gave {s}")
                 return False
         self.record[repo] = (f"{repo} (id {info['id']}): rulesets {[int(r['id']) for r in full]} read back as confined "
-                             f"(ta/** only, admin role the only bypass); {' and '.join(self.apps)} Apps installed")
+                             f"(ta/** only, admin role the only bypass); {' and '.join(self.apps)} Apps installed"
+                             + (f"; fork of {self.upstream[repo]}" if repo in self.upstream else ""))
         self.say(f"  ok   {repo}: rulesets verified, Apps installed")
         return True
 
@@ -226,6 +278,8 @@ def draft(policy: pathlib.Path, repos: list[str], record: dict[str, str] | None 
 def main(argv: list[str], call: Call | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("repos", nargs="+", metavar="OWNER/REPO")
+    p.add_argument("--fork", nargs="?", const="", metavar="ORG[/NAME]",
+                   help="onboard your fork of the one repo given (created or adopted; org and name optional)")
     p.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
     p.add_argument("--pr", action="store_true", help="with --apply: push the branch and open the pull request")
     p.add_argument("--policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml")
@@ -253,6 +307,19 @@ def main(argv: list[str], call: Call | None = None) -> int:
         return 2
     print(f"{'Applying' if a.apply else 'Dry run'} as {me['login']}:")
     run = Onboard(call, apps, a.apply)
+    if a.fork is not None:
+        if len(a.repos) != 1:
+            print("--fork takes exactly one repo", file=sys.stderr)
+            return 2
+        up = a.repos[0]
+        fk = make_fork(call, me["login"], up, a.fork or None, a.apply)
+        if fk is None:
+            return 1
+        run.upstream[fk] = up.lower()
+        if not a.apply:
+            print("Re-run with --apply to fork and onboard.")
+            return 0
+        a.repos = [fk]
     good = [r.lower() for r in a.repos if run.one(r)]
     if not good:
         return 1

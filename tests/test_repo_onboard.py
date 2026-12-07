@@ -54,6 +54,94 @@ limits:
 """
 
 
+class Forks(unittest.TestCase):
+    """GitHub for the fork flow: upstream owner/up, the caller `h3mul`."""
+
+    def gh(self, existing=None, post=(202, {}), appears=True):
+        calls = []
+
+        def call(method, path, body=None):
+            calls.append((method, path, body))
+            if path == "/repos/own/up":
+                return 200, {"full_name": "own/up"}
+            if method == "POST":
+                return post
+            if path in (existing or {}):
+                return 200, existing[path]
+            if appears and any(c[0] == "POST" for c in calls) and path.startswith("/repos/") and "/rulesets" not in path:
+                return 200, {"full_name": path[7:]}
+            return 404, {}
+
+        call.calls = calls
+        return call
+
+    def go(self, call, dest=None, apply=True):
+        out = []
+        r = onboard.make_fork(call, "h3mul", "own/up", dest, apply, out.append, lambda s: None)
+        return r, out
+
+    def writes(self, call):
+        return [c for c in call.calls if c[0] != "GET"]
+
+    def test_personal_fork(self):
+        c = self.gh()
+        self.assertEqual(self.go(c)[0], "h3mul/up")
+        self.assertEqual(self.writes(c), [("POST", "/repos/own/up/forks", {"default_branch_only": True})])
+
+    def test_org_fork(self):
+        c = self.gh()
+        self.assertEqual(self.go(c, "acme")[0], "acme/up")
+        self.assertEqual(self.writes(c)[0][2], {"default_branch_only": True, "organization": "acme"})
+
+    def test_renamed_org_fork(self):
+        c = self.gh()
+        self.assertEqual(self.go(c, "acme/up2")[0], "acme/up2")
+        self.assertEqual(self.writes(c)[0][2], {"default_branch_only": True, "organization": "acme", "name": "up2"})
+
+    def test_existing_fork_adopted_without_writes(self):
+        c = self.gh({"/repos/h3mul/up": {"fork": True, "parent": {"full_name": "own/up"}}})
+        self.assertEqual(self.go(c)[0], "h3mul/up")
+        self.assertEqual(self.writes(c), [])
+
+    def test_name_collision_rejected(self):
+        c = self.gh({"/repos/h3mul/up": {"fork": False}})
+        r, out = self.go(c)
+        self.assertIsNone(r)
+        self.assertIn("not a fork", out[0])
+        self.assertEqual(self.writes(c), [])
+
+    def test_fork_of_another_upstream_is_a_collision(self):
+        c = self.gh({"/repos/h3mul/up": {"fork": True, "parent": {"full_name": "other/up"}}})
+        self.assertIsNone(self.go(c)[0])
+
+    def test_refused_fork_surfaces_the_error(self):
+        c = self.gh(post=(403, {"message": "forking is disabled"}))
+        r, out = self.go(c)
+        self.assertIsNone(r)
+        self.assertIn("forking is disabled", out[0])
+        self.assertEqual(len(self.writes(c)), 1)
+
+    def test_dry_run_names_the_fork_and_writes_nothing(self):
+        c = self.gh()
+        r, out = self.go(c, apply=False)
+        self.assertEqual(r, "h3mul/up")
+        self.assertIn("would fork own/up to h3mul/up", out[0])
+        self.assertEqual(self.writes(c), [])
+
+    def test_fork_that_never_appears_fails(self):
+        self.assertIsNone(self.go(self.gh(appears=False))[0])
+
+    def test_not_admin_hint_and_no_writes(self):
+        f = Fake(admin=False)
+        out = []
+        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertIn("--fork", out[0])
+        self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+
+    def test_patterns_still_refused(self):
+        self.assertEqual(onboard.main(["own/*", "--fork"], call=Fake()), 2)
+
+
 class Rulesets(unittest.TestCase):
     def test_what_we_write_reads_back_as_confined(self):
         self.assertIsNone(onboard.confined(onboard.rulesets_for()))
