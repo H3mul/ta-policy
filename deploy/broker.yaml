@@ -10,10 +10,9 @@ read:
     allow: ["${TA_ADMIN,,}/*"]
     max_ttl: 4h
 write:
-  # ta-policy is writable only because its main is protected and merging needs the operator.
-  allow: ["${TA_ADMIN,,}/terracotta-army", "${TA_ADMIN,,}/ta-policy"]
-  max_ttl: 2h
-  default_ttl: 30m
+  # D22: no approval-based write (the Admin App is gone). A repo outside the push tier is pushed by the operator.
+  # ta-policy is never pushed by agents: it stays out of the push tier.
+  deny: ["${TA_ADMIN,,}/ta-policy"]
   push:
     # Push tokens may also read checks, Actions runs and statuses (`ws ci`). Needs the Pusher App's Checks, Actions and
     # Commit statuses read-only permissions, accepted on every installation, or every push token mint fails.
