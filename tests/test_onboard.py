@@ -78,10 +78,9 @@ class Slugs(unittest.TestCase):
 
 
 class Edit(unittest.TestCase):
-    def test_starts_both_lists_under_push_and_keeps_the_rest(self):
+    def test_starts_the_list_under_push_and_keeps_the_rest(self):
         t = onboard.add_to_list(POLICY, "allow", ["h3mul/x"])
-        t = onboard.add_to_list(t, "attested", ["h3mul/x"])
-        self.assertIn("    ci_read: true\n    allow:\n      - h3mul/x\n    attested:\n      - h3mul/x\nlimits:", t)
+        self.assertIn("    ci_read: true\n    allow:\n      - h3mul/x\nlimits:", t)
         self.assertIn("# note", t)
 
     def test_appends_to_block_and_flow_lists(self):
@@ -117,6 +116,10 @@ class Run(unittest.TestCase):
         self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] != "GET"])
 
+    def test_patterns_are_refused_before_any_call(self):
+        for bad in ("h3mul/*", "h3mul"):
+            self.assertEqual(onboard.main([bad], call=Fake()), 2)
+
     def test_hidden_bypass_lists_mean_no_installs(self):
         f, out = Fake(hide_bypass=True), []
         self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
@@ -138,10 +141,11 @@ class Draft(unittest.TestCase):
             pol = pathlib.Path(d, "broker.yaml")
             pol.write_text(POLICY)
             git("add", "."), git("commit", "-qm", "init")
-            branch = onboard.draft(pol, ["h3mul/x"])
+            branch = onboard.draft(pol, ["h3mul/x"], {"h3mul/x": "h3mul/x (id 7): verified"}, "h3mul")
             self.assertEqual(branch, "onboard/h3mul-x")
             self.assertEqual(git("branch", "--show-current").strip(), branch)
-            self.assertIn("attested", git("show", "HEAD"))
+            self.assertIn("h3mul/x (id 7): verified", git("show", "HEAD"))
+            self.assertIn("- h3mul/x", pol.read_text())
 
 
 if __name__ == "__main__":

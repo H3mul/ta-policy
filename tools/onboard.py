@@ -10,7 +10,8 @@ Default is a dry run: it reads the repos, prints what it would change and the po
   2. reads them back and checks the bypass lists (only your token can see them; this is the attestation),
   3. adds the repo to the Pusher and Reader App installations (only a user token may make that call),
 and for the repos that passed, on a new branch `onboard/...`, commits one edit to `deploy/broker.yaml`: the repos
-under `write.push.allow` and `write.push.attested`. Merging that pull request is the whole approval; `--pr` pushes
+under `write.push.allow` (exact names: the broker accepts the bypass lists it cannot read only for a listed repo, so
+being listed is the attestation, and the commit message records what was verified). Merging that pull request is the whole approval; `--pr` pushes
 the branch and opens it. A repo whose rulesets do not read back as confined gets neither the installs nor the edit.
 The ruleset shape mirrors terracotta-general's `ruleset.build` (default profile); change both together.
 Standard library only.
@@ -24,6 +25,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -151,6 +153,7 @@ class Onboard:
     def __init__(self, call: Call, apps: dict[str, str], apply: bool, say: Callable[[str], None] = print):
         self.call, self.apps, self.apply, self.say = call, apps, apply, say
         self._inst: list[dict] | None = None
+        self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
 
     def installations(self) -> list[dict]:
         if self._inst is None:
@@ -195,24 +198,28 @@ class Onboard:
             if s not in (200, 204):
                 self.say(f"  FAIL {repo}: adding it to the {role} App gave {s}")
                 return False
+        self.record[repo] = (f"{repo} (id {info['id']}): rulesets {[int(r['id']) for r in full]} read back as confined "
+                             f"(ta/** only, admin role the only bypass); {' and '.join(self.apps)} Apps installed")
         self.say(f"  ok   {repo}: rulesets verified, Apps installed")
         return True
 
 
-def draft(policy: pathlib.Path, repos: list[str], run: Callable[..., object] = subprocess.run) -> str:
+def draft(policy: pathlib.Path, repos: list[str], record: dict[str, str] | None = None,
+          login: str = "", run: Callable[..., object] = subprocess.run) -> str:
     """Edit the policy on a new branch and commit it; the branch name."""
     text = policy.read_text()
-    new = text
-    for key in ("allow", "attested"):
-        new = add_to_list(new, key, [r for r in repos if r not in new]) or ""
-        if not new:
-            raise SystemExit(f"cannot edit write.push.{key} in {policy} safely: add {repos} to write.push.allow and "
-                             "write.push.attested by hand")
+    new = add_to_list(text, "allow", [r for r in repos if r not in text])
+    if not new:
+        raise SystemExit(f"cannot edit write.push.allow in {policy} safely: add {repos} to it by hand")
     branch = "onboard/" + re.sub(r"[^a-z0-9]+", "-", "-".join(repos).lower())[:40].strip("-")
     cwd = str(policy.parent)
     run(["git", "switch", "-c", branch], cwd=cwd, check=True)
     policy.write_text(new)
-    run(["git", "commit", "-m", f"policy: onboard {', '.join(repos)} for agent pushes", "--", str(policy)], cwd=cwd, check=True)
+    body = "\n".join(f"- {record[r]}" for r in repos if record and r in record)
+    msg = (f"policy: onboard {', '.join(repos)} for agent pushes\n\nVerified by tools/onboard.py"
+           + (f" as {login}" if login else "") + f" on {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())}:\n{body}\n"
+           "Listing a repo here is the attestation: the broker accepts its hidden bypass lists only because it is named.")
+    run(["git", "commit", "-m", msg, "--", str(policy)], cwd=cwd, check=True)
     return branch
 
 
@@ -225,6 +232,9 @@ def main(argv: list[str], call: Call | None = None) -> int:
     p.add_argument("--pusher-app", help="the Pusher App's slug (default: apps.pusher.slug in the policy)")
     p.add_argument("--reader-app", help="the Reader App's slug (default: apps.reader.slug in the policy)")
     a = p.parse_args(argv)
+    if bad := [r for r in a.repos if not re.fullmatch(r"[\w.-]+/[\w.-]+", r)]:
+        print(f"exact OWNER/REPO names only (no patterns): {bad[0]}", file=sys.stderr)
+        return 2
     known = app_slugs(a.policy.read_text()) if a.policy.exists() else {}
     apps = {"Pusher": a.pusher_app or known.get("pusher", ""), "Reader": a.reader_app or known.get("reader", "")}
     if not all(apps.values()):
@@ -249,8 +259,8 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if not a.apply:
         print("Re-run with --apply to make these changes and draft the policy commit.")
         return 0 if len(good) == len(a.repos) else 1
-    branch = draft(a.policy, good)
-    print(f"Committed on branch {branch}: {', '.join(good)} added to write.push.allow and write.push.attested.")
+    branch = draft(a.policy, good, run.record, me['login'])
+    print(f"Committed on branch {branch}: {', '.join(good)} added to write.push.allow.")
     if a.pr:
         subprocess.run(["git", "push", "-u", "origin", branch], cwd=a.policy.parent, check=True)
         subprocess.run(["gh", "pr", "create", "--fill"], cwd=a.policy.parent, check=True)
