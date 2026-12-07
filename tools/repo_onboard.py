@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
+"""Repo-onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
 
-    onboard.py OWNER/REPO... [--apply] [--pr] [--pusher-app SLUG --reader-app SLUG] [--policy deploy/broker.yaml]
+    repo_onboard.py OWNER/REPO... [--apply] [--pr] [--pusher-app SLUG --reader-app SLUG] [--policy deploy/broker.yaml]
 
 Uses your `gh` login (`gh auth token`; never the environment's token, never sent anywhere but api.github.com).
 Default is a dry run: it reads the repos, prints what it would change and the policy edit it would draft.
@@ -9,7 +9,7 @@ Default is a dry run: it reads the repos, prints what it would change and the po
   1. writes the rulesets `ta-confinement` and `ta-confinement-tags` (agents: ta/** only; the admin role may bypass),
   2. reads them back and checks the bypass lists (only your token can see them; this is the attestation),
   3. adds the repo to the Pusher and Reader App installations (only a user token may make that call),
-and for the repos that passed, on a new branch `onboard/...`, commits one edit to `deploy/broker.yaml`: the repos
+and for the repos that passed, on a new branch `repo-onboard/...`, commits one edit to `deploy/broker.yaml`: the repos
 under `write.push.allow` (exact names: the broker accepts the bypass lists it cannot read only for a listed repo, so
 being listed is the attestation, and the commit message records what was verified). Merging that pull request is the whole approval; `--pr` pushes
 the branch and opens it. A repo whose rulesets do not read back as confined gets neither the installs nor the edit.
@@ -211,12 +211,12 @@ def draft(policy: pathlib.Path, repos: list[str], record: dict[str, str] | None 
     new = add_to_list(text, "allow", [r for r in repos if r not in text])
     if not new:
         raise SystemExit(f"cannot edit write.push.allow in {policy} safely: add {repos} to it by hand")
-    branch = "onboard/" + re.sub(r"[^a-z0-9]+", "-", "-".join(repos).lower())[:40].strip("-")
+    branch = "repo-onboard/" + re.sub(r"[^a-z0-9]+", "-", "-".join(repos).lower())[:40].strip("-")
     cwd = str(policy.parent)
     run(["git", "switch", "-c", branch], cwd=cwd, check=True)
     policy.write_text(new)
     body = "\n".join(f"- {record[r]}" for r in repos if record and r in record)
-    msg = (f"policy: onboard {', '.join(repos)} for agent pushes\n\nVerified by tools/onboard.py"
+    msg = (f"policy: onboard {', '.join(repos)} for agent pushes\n\nVerified by tools/repo_onboard.py"
            + (f" as {login}" if login else "") + f" on {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())}:\n{body}\n"
            "Listing a repo here is the attestation: the broker accepts its hidden bypass lists only because it is named.")
     run(["git", "commit", "-m", msg, "--", str(policy)], cwd=cwd, check=True)

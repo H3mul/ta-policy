@@ -32,14 +32,14 @@ the `egress-approval` environment. Merge after that; Flux picks it up within min
    Reader and the Pusher; the keys stay in the broker's deployment). This repo is never in the push tier.
 5. Point Flux at it (`cluster/terracotta-army-egress` in the homelab repo).
 
-## Onboarding a repo for agent pushes
+## Repo onboarding for agent pushes
 
 `deploy/broker.yaml` is the one place that says which repos agents may push to (`write.push.allow`, exact
 `owner/repo` names; patterns are refused) and which Apps do it (`apps:`). To add a repo, run from a checkout
 of this repo, with your own `gh` login (an OAuth token with the `repo` scope):
 
-    python3 tools/onboard.py OWNER/REPO            # dry run: reads, prints what would change
-    python3 tools/onboard.py OWNER/REPO --apply    # rulesets, App installs, one commit on onboard/...; add --pr to open it
+    python3 tools/repo_onboard.py OWNER/REPO            # dry run: reads, prints what would change
+    python3 tools/repo_onboard.py OWNER/REPO --apply    # rulesets, App installs, one commit on repo-onboard/...; add --pr to open it
 
 `--apply` writes the rulesets that confine agents to `ta/**`, reads them back (including the bypass lists only your
 token can see), adds the repo to the Pusher and Reader installations (only a user token may), and commits the

@@ -1,7 +1,7 @@
 # The broker's policy (terracotta-general). A merge to main is the approval: Flux mounts this file
 # and the broker applies it within about a minute. An invalid file is ignored; the last good one
 # keeps serving. Patterns are owner/repo globs. ${TA_ADMIN} is substituted by Flux from cluster-settings.
-# The GitHub Apps by their public identifiers (keys stay in the broker's deployment). tools/onboard.py reads the slugs.
+# The GitHub Apps by their public identifiers (keys stay in the broker's deployment). tools/repo_onboard.py reads the slugs.
 # Until client_id is set here the broker falls back to its TG_GITHUB_APP_*_CLIENT_ID environment.
 apps:
   reader: {client_id: "", slug: ""}
@@ -16,7 +16,7 @@ read:
     max_ttl: 4h
 write:
   # D22: no approval-based write. Agents push only where `push.allow` names the repo (exact names, added by
-  # tools/onboard.py); anything else the operator pushes. ta-policy is never in the push tier.
+  # tools/repo_onboard.py); anything else the operator pushes. ta-policy is never in the push tier.
   deny: ["${TA_ADMIN,,}/ta-policy"]
   push:
     # Push tokens may also read checks, Actions runs and statuses (`ws ci`). Needs the Pusher App's Checks, Actions and

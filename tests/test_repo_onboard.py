@@ -6,9 +6,9 @@ import tempfile
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("onboard", HERE / "tools" / "onboard.py")
+spec = importlib.util.spec_from_file_location("repo_onboard", HERE / "tools" / "repo_onboard.py")
 onboard = importlib.util.module_from_spec(spec)
-sys.modules["onboard"] = onboard
+sys.modules["repo_onboard"] = onboard
 spec.loader.exec_module(onboard)
 
 APPS = {"Pusher": "pusher", "Reader": "reader"}
@@ -142,7 +142,7 @@ class Draft(unittest.TestCase):
             pol.write_text(POLICY)
             git("add", "."), git("commit", "-qm", "init")
             branch = onboard.draft(pol, ["h3mul/x"], {"h3mul/x": "h3mul/x (id 7): verified"}, "h3mul")
-            self.assertEqual(branch, "onboard/h3mul-x")
+            self.assertEqual(branch, "repo-onboard/h3mul-x")
             self.assertEqual(git("branch", "--show-current").strip(), branch)
             self.assertIn("h3mul/x (id 7): verified", git("show", "HEAD"))
             self.assertIn("- h3mul/x", pol.read_text())
