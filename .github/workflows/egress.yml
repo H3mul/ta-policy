@@ -1,7 +1,7 @@
 # Runs the BASE branch's tools against the PR's files (pull_request_target), so a PR cannot change
 # the checks it is judged by. The PR head is only ever read as data, never executed.
 # `approve` waits on the `egress-approval` environment: a human presses "Review deployments".
-# The writer App token the agent holds has no `actions` permission, so it cannot press it.
+# Agents hold no write access to this repo at all (they hand egress requests to the operator), so a PR here is yours.
 name: egress-policy
 on:
   pull_request_target:

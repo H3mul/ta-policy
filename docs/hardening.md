@@ -86,7 +86,7 @@ terracotta-army and the Flux repo once the work in flight is pushed; after that 
 green checks.
 
 Only in the web UI: the `egress-approval` and `hardening-read` environments here, the `release` environment on
-terracotta-army (you as reviewer, deployment tags `v*`; its `images` job waits on it), the writer App installed on this repo. Not
+terracotta-army (you as reviewer, deployment tags `v*`; its `images` job waits on it). Not
 visible to the sweep at all: two-factor on the account and which Apps are installed.
 
 ## Running the sweep
