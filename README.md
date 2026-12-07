@@ -23,6 +23,12 @@ of this repo, with your own `gh` login (an OAuth token with the `repo` scope):
 
     python3 tools/repo_onboard.py OWNER/REPO            # dry run: reads, prints what would change
     python3 tools/repo_onboard.py OWNER/REPO --apply    # rulesets, App installs, one commit on repo-onboard/...; add --pr to open it
+    python3 tools/repo_onboard.py OWNER/REPO --critical # the critical profile (also adds it to the critical set)
+    python3 tools/repo_onboard.py OWNER/REPO --fork     # not your repo: fork it, onboard the fork
+    python3 tools/repo_onboard.py --all                 # reconcile every listed repo; exit 3 means drift (run it on a schedule)
+
+Re-running on an onboarded repo re-asserts every condition and repairs drift; with no drift it writes nothing.
+Run from this checkout the tool onboards ta-policy itself in its own policy-remote mode.
 
 `--apply` writes the rulesets that confine agents to `ta/**`, reads them back (including the bypass lists only your
 token can see), adds the repo to the Pusher and Reader installations (only a user token may), and commits the

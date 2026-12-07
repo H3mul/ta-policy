@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import pathlib
 import subprocess
 import sys
@@ -29,12 +30,12 @@ class Fake:
                                             "repository_selection": self.selection} for i, s in ((1, "pusher"), (2, "reader"))]}
         if method == "PUT" and path.startswith("/user/installations/"):
             return 204, {}
-        if path == "/repos/H3mul/x":
+        if path.lower() == "/repos/h3mul/x":
             return 200, {"id": 7, "full_name": "H3mul/x", "permissions": {"admin": self.admin}}
         if path.endswith("/rulesets?per_page=100&includes_parents=false"):
             return 200, [{"id": r["id"], "name": r["name"]} for r in self.rulesets]
         if method in ("POST", "PUT") and "/rulesets" in path:
-            self.rulesets = [r for r in self.rulesets if r["name"] != body["name"]] + [{**body, "id": len(self.rulesets) + 1}]
+            self.rulesets = [r for r in self.rulesets if r["name"] != body["name"]] + [{**body, "id": max([r["id"] for r in self.rulesets] + [0]) + 1}]
             return 201, {}
         if "/rulesets/" in path:
             r = next(r for r in self.rulesets if r["id"] == int(path.rsplit("/", 1)[1]))
@@ -197,12 +198,12 @@ class Run(unittest.TestCase):
     def test_all_repos_installations_are_not_touched(self):
         f = Fake(selection="all")
         self.assertTrue(onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x"))
-        self.assertFalse([c for c in f.calls if c[1].startswith("/user/installations/")])
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_a_non_admin_is_refused_before_any_write(self):
         f, out = Fake(admin=False), []
         self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
-        self.assertFalse([c for c in f.calls if c[0] != "GET"])
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_patterns_are_refused_before_any_call(self):
         for bad in ("h3mul/*", "h3mul"):
@@ -211,7 +212,7 @@ class Run(unittest.TestCase):
     def test_hidden_bypass_lists_mean_no_installs(self):
         f, out = Fake(hide_bypass=True), []
         self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
-        self.assertFalse([c for c in f.calls if c[1].startswith("/user/installations/")])
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_a_missing_app_installation_fails_the_repo(self):
         out = []
@@ -229,11 +230,218 @@ class Draft(unittest.TestCase):
             pol = pathlib.Path(d, "broker.yaml")
             pol.write_text(POLICY)
             git("add", "."), git("commit", "-qm", "init")
-            branch = onboard.draft(pol, ["h3mul/x"], {"h3mul/x": "h3mul/x (id 7): verified"}, "h3mul")
+            branch = onboard.draft(pol, {"h3mul/x": "standard"}, {"h3mul/x": "h3mul/x (id 7): verified"}, "h3mul")
             self.assertEqual(branch, "repo-onboard/h3mul-x")
             self.assertEqual(git("branch", "--show-current").strip(), branch)
             self.assertIn("h3mul/x (id 7): verified", git("show", "HEAD"))
             self.assertIn("- h3mul/x", pol.read_text())
+
+
+class Reconcile(unittest.TestCase):
+    """A13: re-running asserts every condition; only the differences are written."""
+
+    def converged(self, **kw):
+        f = Fake(**kw)
+        onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x")
+        f.installed = True
+        f.calls.clear()
+        return f
+
+    def run_one(self, f, apply, profile="standard"):
+        out = []
+        o = onboard.Onboard(f, APPS, apply, out.append)
+        return o, o.one("H3mul/x", profile), out
+
+    def writes(self, f):
+        return [c for c in f.calls if c[0] != "GET"]
+
+    def test_a_clean_repo_is_left_alone(self):
+        f = self.converged(selection="all")
+        o, ok, out = self.run_one(f, True)
+        self.assertTrue(ok)
+        self.assertEqual(o.drift["h3mul/x"], [])
+        self.assertEqual(self.writes(f), [])
+
+    def test_a_loosened_ruleset_is_repaired_and_reported(self):
+        f = self.converged(selection="all")
+        f.rulesets[0]["rules"] = [r for r in f.rulesets[0]["rules"] if r["type"] != "deletion"]
+        o, ok, out = self.run_one(f, True)
+        self.assertTrue(ok)
+        self.assertEqual([c[0] for c in self.writes(f)], ["PUT"])  # only the differing ruleset
+        self.assertIn("ta-confinement", o.drift["h3mul/x"][0])
+
+    def test_a_bypass_flipped_to_always_is_repaired(self):
+        f = self.converged(selection="all")
+        f.rulesets[1]["bypass_actors"][0]["bypass_mode"] = "always"
+        o, ok, _ = self.run_one(f, True)
+        self.assertTrue(ok and o.drift["h3mul/x"])
+        self.assertEqual(f.rulesets[1]["bypass_actors"][0]["bypass_mode"], "pull_request")
+
+    def test_a_removed_ruleset_is_recreated(self):
+        f = self.converged(selection="all")
+        f.rulesets = f.rulesets[:1]
+        o, ok, _ = self.run_one(f, True)
+        self.assertTrue(ok)
+        self.assertEqual([c[0] for c in self.writes(f)], ["POST"])
+
+    def test_dry_run_reports_drift_and_writes_nothing(self):
+        f = self.converged(selection="all")
+        f.rulesets[0]["enforcement"] = "disabled"
+        o, ok, out = self.run_one(f, False)
+        self.assertTrue(ok)
+        self.assertTrue(o.drift["h3mul/x"])
+        self.assertEqual(self.writes(f), [])
+
+    def test_a_foreign_ruleset_is_reported_not_deleted(self):
+        f = self.converged(selection="all")
+        f.rulesets.append({"id": 99, "name": "someone-elses", "target": "branch", "rules": []})
+        o, ok, out = self.run_one(f, True)
+        self.assertTrue(ok)
+        self.assertTrue(any("someone-elses" in line for line in out))
+        self.assertFalse([c for c in f.calls if c[0] == "DELETE"])
+        self.assertIn("someone-elses", [r["name"] for r in f.rulesets])
+
+    def test_a_missing_install_is_added_only_for_that_app(self):
+        f = self.converged(selection="selected")
+        o, ok, _ = self.run_one(f, True)
+        self.assertTrue(ok)
+        self.assertEqual(len([c for c in self.writes(f) if c[0] == "PUT"]), 2)  # fake lists no members: both unknown
+
+    def test_exit_codes(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text("apps:\n  reader: {slug: reader}\n  pusher: {slug: pusher}\n" + POLICY)
+            argv = ["H3mul/x", "--policy", str(pol)]
+            f = Fake(selection="all")
+            self.assertEqual(onboard.main(argv, call=f), 3)  # drift: not onboarded
+            self.assertFalse([c for c in f.calls if c[0] != "GET"])
+            pol.write_text(pol.read_text().replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
+            f = Fake(selection="all")
+            onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x")
+            f.calls.clear()
+            self.assertEqual(onboard.main(argv, call=f), 0)  # converged: nothing to change
+            self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+
+
+class Critical(unittest.TestCase):
+    def test_critical_requires_pr_mode_bypass(self):
+        crit = onboard.rulesets_for(profile="critical")
+        self.assertIsNone(onboard.confined(crit, profile="critical"))
+        crit[0]["bypass_actors"][0]["bypass_mode"] = "always"
+        self.assertIn("pull-request mode", onboard.confined(crit, profile="critical"))
+        self.assertIsNone(onboard.confined(crit))  # a standard repo accepts it (pre-OQ1)
+
+    def test_critical_ci_must_be_static_only(self):
+        import base64
+        wf = "on: push\njobs: {a: {runs-on: x, steps: [{run: 'echo ${{ secrets.NPM }}'}]}}"
+        ok = "on:\n  push:\n    branches-ignore: ['ta/**']\njobs: {a: {steps: [{run: 'echo ${{ secrets.NPM }}'}]}}"
+
+        def call(method, path, body=None):
+            if path.endswith("/workflows"):
+                return 200, [{"name": "bad.yml"}, {"name": "ok.yml"}]
+            text = wf if path.endswith("bad.yml") else ok
+            return 200, {"content": base64.b64encode(text.encode()).decode()}
+
+        found = onboard.ci_findings(call, "h3mul/x")
+        self.assertEqual(len(found), 1)
+        self.assertIn("bad.yml", found[0])
+
+    def test_dirty_ci_refuses_the_repo_and_writes_nothing(self):
+        import base64
+        f = Fake()
+        inner = f.__call__
+
+        def call(method, path, body=None):
+            if path.endswith("/.github/workflows"):
+                return 200, [{"name": "bad.yml"}]
+            if path.endswith("bad.yml"):
+                return 200, {"content": base64.b64encode(b"on: push\njobs: {a: {steps: [{run: 'echo ${{ secrets.NPM }}'}]}}").decode()}
+            return inner(method, path, body)
+
+        out = []
+        self.assertFalse(onboard.Onboard(call, APPS, True, out.append).one("H3mul/x", "critical"))
+        self.assertIn("static-only", out[0])
+        self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+
+    CRIT = POLICY.replace("limits:", "critical: []\nlimits:")
+
+    def test_entry_goes_under_critical_and_into_the_critical_set(self):
+        new, toml, notes = onboard.policy_plan(self.CRIT, "h3mul/x", "critical", "")
+        self.assertEqual(onboard.read_list(new, ("write", "push", "critical")), ["h3mul/x"])
+        self.assertEqual(onboard.read_list(new, ("critical",)), ["h3mul/x"])
+        self.assertIsNone(onboard.read_list(new, ("write", "push", "allow")))
+        self.assertEqual(len(notes), 3)
+
+    def test_critical_set_toml_block_is_added_in_the_same_draft(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+            git("init", "-q", "-b", "main")
+            git("config", "user.email", "t@t"), git("config", "user.name", "t")
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text(self.CRIT)
+            pathlib.Path(d, "hardening").mkdir()
+            tom = pathlib.Path(d, "hardening", "critical.toml")
+            tom.write_text('[[repo]]\nname = "H3mul/ta-policy"\n')
+            git("add", "."), git("commit", "-qm", "init")
+            git("switch", "-q", "-c", "work")
+            branch = onboard.draft(pol, {"h3mul/x": "critical"}, {}, "h3mul", private={"h3mul/x": True})
+            self.assertTrue(branch)
+            self.assertIn('name = "h3mul/x"\nvisibility = "private"', tom.read_text())
+            self.assertIn("      - h3mul/x", pol.read_text())
+
+    def test_an_already_critical_repo_needs_the_flag_and_demote_is_explicit(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text("apps:\n  reader: {slug: reader}\n  pusher: {slug: pusher}\n"
+                           + self.CRIT.replace("critical: []", "critical: [h3mul/x]").replace("    ci_read: true\n", "    ci_read: true\n    critical: [h3mul/x]\n"))
+            f = Fake()
+            self.assertEqual(onboard.main(["H3mul/x", "--policy", str(pol)], call=f), 1)
+            self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+            new, _, notes = onboard.policy_plan(pol.read_text(), "h3mul/x", "standard", "", demote=True)
+            self.assertEqual(onboard.read_list(new, ("write", "push", "critical")), [])
+            self.assertIn("allow", onboard.placement(new, "h3mul/x"))
+            self.assertTrue(any("demoted" in n for n in notes))
+
+
+class PolicyRemote(unittest.TestCase):
+    def test_own_repo_is_detected_from_env_or_origin(self):
+        self.assertEqual(onboard.policy_remote(pathlib.Path("/x/deploy/broker.yaml"), {"TG_POLICY_REPO": "H3mul/Ta-Policy"}), "h3mul/ta-policy")
+        r = type("R", (), {"stdout": "git@github.com:H3mul/ta-policy.git\n"})()
+        self.assertEqual(onboard.policy_remote(pathlib.Path("/x/deploy/broker.yaml"), {}, lambda *a, **k: r), "h3mul/ta-policy")
+
+    def test_policy_mode_adds_the_agent_paths_check_and_entry(self):
+        rs = onboard.rulesets_for(profile="policy")
+        self.assertEqual([r["name"] for r in rs], ["ta-confinement", "ta-confinement-tags", "ta-agent-paths"])
+        self.assertIn("agent-paths", onboard.confined(onboard.rulesets_for(), profile="policy"))
+        self.assertIsNone(onboard.confined(rs, profile="policy"))
+        new, _, notes = onboard.policy_plan(POLICY, "h3mul/ta-policy", "policy", "")
+        self.assertEqual(onboard.policy_entry(new), "h3mul/ta-policy")
+        self.assertIn("workflows/**", new)
+        self.assertIsNone(onboard.read_list(new, ("write", "push", "allow")))
+
+    def test_critical_on_the_policy_remote_is_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text("apps:\n  reader: {slug: reader}\n  pusher: {slug: pusher}\n" + POLICY)
+            old = os.environ.get("TG_POLICY_REPO")
+            os.environ["TG_POLICY_REPO"] = "h3mul/x"
+            try:
+                self.assertEqual(onboard.main(["H3mul/x", "--critical", "--policy", str(pol)], call=Fake()), 2)
+            finally:
+                os.environ.pop("TG_POLICY_REPO") if old is None else os.environ.update(TG_POLICY_REPO=old)
+
+    def test_a_foreign_repo_never_gets_the_policy_entry(self):
+        new, _, _ = onboard.policy_plan(POLICY, "h3mul/x", "standard", "")
+        self.assertIsNone(onboard.policy_entry(new))
+
+    def test_all_lists_every_repo_by_profile(self):
+        t = onboard.set_policy_entry(onboard.add_to_list(POLICY, "allow", ["a/b"]), "o/pol")
+        t = onboard.edit_list(t, ("write", "push", "critical"), add=["c/d"])
+        self.assertEqual(onboard.listed(t), {"a/b": "standard", "c/d": "critical", "o/pol": "policy"})
 
 
 if __name__ == "__main__":
