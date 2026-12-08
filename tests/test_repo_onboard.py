@@ -17,7 +17,8 @@ spec.loader.exec_module(onboard)
 class Fake:
     """GitHub as far as onboarding sees it."""
 
-    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False):
+    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False, no_rulesets=False):
+        self.no_rulesets = no_rulesets  # a private repo on a plan without rulesets: GitHub answers 403
         self.admin, self.selection, self.hide, self.calls, self.rulesets = admin, selection, hide_bypass, [], []
         self.private = private
 
@@ -27,6 +28,8 @@ class Fake:
             return 200, {"login": "h3mul"}
         if path.lower() == "/repos/h3mul/x":
             return 200, {"id": 7, "full_name": "H3mul/x", "private": self.private, "permissions": {"admin": self.admin}}
+        if self.no_rulesets and "/rulesets" in path:
+            return 403, {"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}
         if path.endswith("/rulesets?per_page=100&includes_parents=false"):
             return 200, [{"id": r["id"], "name": r["name"]} for r in self.rulesets]
         if method in ("POST", "PUT") and "/rulesets" in path:
@@ -479,6 +482,48 @@ class Reconcile(unittest.TestCase):
             f.calls.clear()
             self.assertEqual(onboard.main(argv, call=f), 0)  # converged: nothing to change
             self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+
+
+class PrivateFallback(unittest.TestCase):
+    """A private repo on a plan without rulesets (403) is onboarded under the gate profile without being told to."""
+
+    def run_main(self, fake, *args):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+            git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text(PrivateReads.TEXT)
+            git("add", "."), git("commit", "-qm", "init")
+            rc = onboard.main(["h3mul/x", "--policy", str(pol), *args], call=fake)
+            return rc, pol.read_text()
+
+    def test_no_flag_needed_the_gate_and_standing_read_are_chosen(self):
+        f = Fake(private=True, no_rulesets=True)
+        rc, text = self.run_main(f, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")))
+        self.assertIn("h3mul/x", onboard.read_list(text, ("read", "standing", "allow")))
+        self.assertNotIn("h3mul/x", [x.lower() for x in onboard.read_list(text, ("write", "push", "allow"))])
+        self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])  # no ruleset write was attempted
+
+    def test_a_private_repo_that_can_hold_rulesets_stays_standard(self):
+        rc, text = self.run_main(Fake(private=True), "--apply")
+        self.assertEqual(rc, 0)
+        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "allow")))
+        self.assertNotIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")) or [])
+
+    def test_a_public_repo_is_never_demoted_to_the_gate(self):
+        out = []
+        o = onboard.Onboard(Fake(no_rulesets=True), False, out.append)
+        self.assertTrue(o.one("H3mul/x"))  # public: a 403 is not the plan limit, so it stays standard
+        self.assertEqual(o.profile["h3mul/x"], "standard")
+        self.assertFalse(any("gate profile" in line for line in out))
+
+    def test_critical_without_rulesets_is_refused(self):
+        out = []
+        self.assertFalse(onboard.Onboard(Fake(private=True, no_rulesets=True), True, out.append).one("H3mul/x", "critical"))
+        self.assertIn("needs rulesets", out[-1])
 
 
 class Critical(unittest.TestCase):

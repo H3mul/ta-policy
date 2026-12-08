@@ -438,6 +438,7 @@ def ci_findings(call: Call, repo: str, static: list[str] = ()) -> list[str]:
 class Onboard:
     def __init__(self, call: Call, apply: bool, say: Callable[[str], None] = print):
         self.call, self.apply, self.say = call, apply, say
+        self.profile: dict[str, str] = {}  # repo -> the profile it was onboarded under (a private repo without rulesets falls back to gate)
         self.names: dict[str, str] = {}  # repo -> its name as GitHub spells it, for the manual install step
         self.upstream: dict[str, str] = {}  # fork -> the repo it was forked from
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
@@ -463,6 +464,14 @@ class Onboard:
                 self.say(f"  FAIL {repo}: critical CI must be static-only: {b}")
             return False
         s, listed = self.call("GET", f"/repos/{repo}/rulesets?per_page=100&includes_parents=false")
+        if info.get("private") and s == 403 and profile in ("standard", "critical"):
+            # GitHub answers 403 to rulesets on a private repo of a plan without them (ta-git-gate A15): the git gate stands in
+            if profile == "critical":
+                self.say(f"  FAIL {repo}: a critical repo needs rulesets and GitHub refuses them here (private repo on a plan without rulesets, 403)")
+                return False
+            self.say(f"  note {repo}: private repo on a plan without rulesets (rulesets answer 403): using the gate profile")
+            profile = "gate"
+        self.profile[repo] = profile
         listed = listed if s == 200 and isinstance(listed, list) else []
         have = {r["name"]: r["id"] for r in listed}
         full = {n: d for n, i in have.items()
@@ -716,7 +725,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
         else:
             plan[r] = "standard"
     run.static = {r: static_names(text, r) for r in plan}
-    good = {r: pf for r, pf in plan.items() if run.one(r, pf)}
+    good = {r: run.profile.get(r.lower(), pf) for r, pf in plan.items() if run.one(r, pf)}
     if not good:
         return 1
     drift = [r for r in good if run.drift.get(r)]
