@@ -263,13 +263,13 @@ class PrivateReads(unittest.TestCase):
 
     def test_the_real_policy_shape_is_editable(self):
         text = (HERE / "deploy" / "broker.yaml").read_text()
-        new, _, notes = onboard.policy_plan(text, "h3mul/openspec", "gate", "", False, True)
+        new, _, notes = onboard.policy_plan(text, "h3mul/some-private", "gate", "", False, True)
         self.assertIsNotNone(new)
         self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")),
-                         [*onboard.read_list(text, ("read", "standing", "allow")), "h3mul/openspec"])
+                         [*onboard.read_list(text, ("read", "standing", "allow")), "h3mul/some-private"])
         self.assertIn('"${TA_ADMIN,,}/terracotta-army"', new)  # the substitution syntax is not split on its commas
         self.assertIn("# ta-policy: so the agent can propose changes", new)  # the comment on the list line survives
-        self.assertIn("h3mul/openspec", onboard.read_list(new, ("write", "push", "gate")))
+        self.assertIn("h3mul/some-private", onboard.read_list(new, ("write", "push", "gate")))
 
 
 class Draft(unittest.TestCase):
