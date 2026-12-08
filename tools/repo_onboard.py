@@ -541,16 +541,23 @@ class Onboard:
         if profile != "gate" and (why := confined(back, profile=profile)):
             self.say(f"  FAIL {repo}: rulesets do not read back as confined: {why}")
             return False
+        by_hand = []
         for role, inst in todo:
             s, _ = self.call("PUT", f"/user/installations/{inst['id']}/repositories/{info['id']}")
-            if s not in (200, 204):
+            if s in (403, 404):  # live (2026-12-07): GitHub refuses this to a gh OAuth login and to an App's own token (spike-install)
+                by_hand.append(role)
+                self.say(f"  todo {repo}: add it to the {role} App by hand: https://github.com/settings/installations/{inst['id']}"
+                         f" (Repository access, add {repo.split('/')[1]}); GitHub refused the API call ({s})")
+            elif s not in (200, 204):
                 self.say(f"  FAIL {repo}: adding it to the {role} App gave {s}")
                 return False
+        apps = (f"{' and '.join(self.apps)} Apps installed" if not by_hand else
+                f"App installs NOT verified, to be added by hand: {', '.join(by_hand)}")
         ids = [int(r["id"]) for r in back if r.get("name") in managed(profile)]
         self.record[repo] = (f"{repo} (id {info['id']}, gate): private, no rulesets written (the git gate enforces ta/**); "
-                             f"{' and '.join(self.apps)} Apps installed" if profile == "gate" else
+                             f"{apps}" if profile == "gate" else
                              f"{repo} (id {info['id']}, {profile}): rulesets {ids} read back as confined "
-                             f"(ta/** only, admin role the only bypass, pull-request mode); {' and '.join(self.apps)} Apps installed"
+                             f"(ta/** only, admin role the only bypass, pull-request mode); {apps}"
                              + (f"; fork of {self.upstream[repo]}" if repo in self.upstream else ""))
         self.say(f"  ok   {repo} [{profile}]: " + ("already converged" if not drift else "repaired: " + "; ".join(drift)))
         return True

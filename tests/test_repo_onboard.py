@@ -18,7 +18,8 @@ APPS = {"Pusher": "pusher", "Reader": "reader"}
 class Fake:
     """GitHub as far as onboarding sees it."""
 
-    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False, no_list=False):
+    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False, no_list=False, put_status=204):
+        self.put_status = put_status  # what GitHub answers to adding a repo to an installation
         self.no_list = no_list  # an OAuth login: GitHub answers 403 to the installations listing
         self.admin, self.selection, self.hide, self.calls, self.rulesets = admin, selection, hide_bypass, [], []
         self.private = private
@@ -33,7 +34,7 @@ class Fake:
             return 200, {"installations": [{"id": i, "app_slug": s, "account": {"login": "h3mul"},
                                             "repository_selection": self.selection} for i, s in ((1, "pusher"), (2, "reader"))]}
         if method == "PUT" and path.startswith("/user/installations/"):
-            return 204, {}
+            return self.put_status, {}
         if path.lower() == "/repos/h3mul/x":
             return 200, {"id": 7, "full_name": "H3mul/x", "private": self.private, "permissions": {"admin": self.admin}}
         if path.endswith("/rulesets?per_page=100&includes_parents=false"):
@@ -224,6 +225,19 @@ class Run(unittest.TestCase):
         self.assertTrue(onboard.Onboard(f, APPS, True, out.append, install_ids=ids).one("H3mul/x"))
         puts = [c[1] for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")]
         self.assertEqual(sorted(puts), ["/user/installations/11/repositories/7", "/user/installations/22/repositories/7"])
+
+    def test_a_refused_install_is_left_to_the_operator_and_recorded_as_unverified(self):
+        f, out = Fake(no_list=True, put_status=403), []
+        o = onboard.Onboard(f, APPS, True, out.append, install_ids={"Pusher": 11, "Reader": 22})
+        self.assertTrue(o.one("H3mul/x"))  # the rulesets and the policy edit still go ahead
+        self.assertTrue(any("https://github.com/settings/installations/11" in line for line in out))
+        self.assertIn("NOT verified", next(iter(o.record.values())))
+        self.assertNotIn("Apps installed", " ".join(o.record.values()))
+
+    def test_another_install_error_still_fails_the_repo(self):
+        out = []
+        self.assertFalse(onboard.Onboard(Fake(no_list=True, put_status=500), APPS, True, out.append,
+                                         install_ids={"Pusher": 11, "Reader": 22}).one("H3mul/x"))
 
     def test_a_login_that_cannot_list_installations_and_no_id_fails_naming_the_key(self):
         f, out = Fake(no_list=True), []
