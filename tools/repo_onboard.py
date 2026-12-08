@@ -553,24 +553,37 @@ def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool 
 def draft(policy: pathlib.Path, plan: dict[str, str], record: dict[str, str] | None = None, login: str = "",
           run: Callable[..., object] = subprocess.run, private: dict[str, bool] | None = None,
           demote: bool = False) -> str | None:
-    """Edit the policy (and critical.toml) on a new branch and commit it; the branch name, or None if nothing changes."""
-    text, toml = policy.read_text(), ""
+    """Edit the policy (and critical.toml) on a branch and commit it; the branch name, or None if nothing changes.
+    Re-running is safe: a branch of the same name is switched to and reused (its edit is kept, only a difference is committed)."""
     tpath = policy.parent.parent / "hardening" / "critical.toml"
-    toml = tpath.read_text() if tpath.exists() else ""
-    new, newtoml, notes = text, toml, []
-    for repo, profile in plan.items():
-        if profile == "critical" and tpath.exists() and not toml_has(newtoml, repo):
-            newtoml = toml_add(newtoml, repo, (private or {}).get(repo, False))
-        edited, _, n = policy_plan(new, repo, profile, newtoml, demote, (private or {}).get(repo, False))
-        if edited is None:
-            raise SystemExit(f"cannot edit {policy} safely for {repo}: make these changes by hand: " + "; ".join(n or [repo]))
-        new, notes = edited, notes + [x for x in n if "hardening/critical.toml" not in x or not tpath.exists()]
+    cwd = str(policy.parent)
+
+    def edit() -> tuple[str, str, str, str, list[str]]:
+        text = policy.read_text()
+        toml = tpath.read_text() if tpath.exists() else ""
+        new, newtoml, notes = text, toml, []
+        for repo, profile in plan.items():
+            if profile == "critical" and tpath.exists() and not toml_has(newtoml, repo):
+                newtoml = toml_add(newtoml, repo, (private or {}).get(repo, False))
+            edited, _, n = policy_plan(new, repo, profile, newtoml, demote, (private or {}).get(repo, False))
+            if edited is None:
+                raise SystemExit(f"cannot edit {policy} safely for {repo}: make these changes by hand: " + "; ".join(n or [repo]))
+            new, notes = edited, notes + [x for x in n if "hardening/critical.toml" not in x or not tpath.exists()]
+        return text, toml, new, newtoml, notes
+
+    text, toml, new, newtoml, notes = edit()
     if new == text and newtoml == toml:
         return None
     repos = list(plan)
     branch = "repo-onboard/" + re.sub(r"[^a-z0-9]+", "-", "-".join(repos).lower())[:40].strip("-")
-    cwd = str(policy.parent)
-    run(["git", "switch", "-c", branch], cwd=cwd, check=True)
+    exists = getattr(run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=cwd,
+                         capture_output=True, text=True, check=False), "returncode", 1) == 0
+    run(["git", "switch", branch] if exists else ["git", "switch", "-c", branch], cwd=cwd, check=True)
+    if exists:  # reuse: the branch may already hold this edit
+        text, toml, new, newtoml, notes = edit()
+        if new == text and newtoml == toml:
+            print(f"Branch {branch} already holds this policy edit: reusing it.")
+            return branch
     files = [str(policy)]
     policy.write_text(new)
     if newtoml != toml:
@@ -733,7 +746,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if pending is None:
         print("The policy already lists these repos in the right place: no commit.")
     else:
-        print(f"Committed on branch {pending}: {', '.join(good)}.")
+        print(f"Policy edit on branch {pending}: {', '.join(good)}.")
         steps = manual_steps(by_hand(run, newly))
         print(*steps, sep="\n")
         if steps and sys.stdin.isatty():

@@ -286,6 +286,42 @@ class Draft(unittest.TestCase):
             self.assertIn("- h3mul/x", pol.read_text())
 
 
+    def repo(self, d, text):
+        git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+        git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
+        pol = pathlib.Path(d, "broker.yaml")
+        pol.write_text(text)
+        git("add", "."), git("commit", "-qm", "init")
+        return git, pol
+
+    def test_rerunning_reuses_the_branch_and_does_not_commit_twice(self):
+        with tempfile.TemporaryDirectory() as d:
+            git, pol = self.repo(d, PrivateReads.TEXT)
+            plan = {"h3mul/x": "standard"}
+            first = onboard.draft(pol, plan, {}, "h3mul")
+            git("switch", "-q", "main")  # the operator is back on main; the branch still exists
+            again = onboard.draft(pol, plan, {}, "h3mul")  # used to die: "a branch named ... already exists"
+            self.assertEqual(again, first)
+            self.assertEqual(git("branch", "--show-current").strip(), first)
+            self.assertEqual(git("rev-list", "--count", "main.." + first).strip(), "1")  # still one commit
+            self.assertIn("- h3mul/x", pol.read_text())
+
+    def test_a_reused_branch_gets_only_the_difference_committed_on_top(self):
+        with tempfile.TemporaryDirectory() as d:
+            git, pol = self.repo(d, PrivateReads.TEXT)
+            plan = {"h3mul/x": "standard"}
+            first = onboard.draft(pol, plan, {}, "h3mul", private={"h3mul/x": False})
+            git("switch", "-q", "main")
+            self.assertEqual(onboard.draft(pol, plan, {}, "h3mul", private={"h3mul/x": True}), first)  # now known private
+            self.assertEqual(git("rev-list", "--count", "main.." + first).strip(), "2")
+            self.assertIn("h3mul/x", onboard.read_list(pol.read_text(), ("read", "standing", "allow")))
+
+    def test_nothing_to_change_makes_no_branch(self):
+        with tempfile.TemporaryDirectory() as d:
+            git, pol = self.repo(d, PrivateReads.TEXT)
+            onboard.draft(pol, {"h3mul/containers": "standard"}, {}, "h3mul")  # already listed in TEXT
+            self.assertEqual(git("branch", "--show-current").strip(), "main")
+
 class GateProfile(unittest.TestCase):
     """ta-git-gate 5.5: a private repo with no rulesets: Apps installed, listed under write.push.gate, nothing else written."""
 
