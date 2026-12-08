@@ -24,6 +24,8 @@ of this repo, with your own `gh` login (an OAuth token with the `repo` scope):
 
     python3 tools/repo_onboard.py OWNER/REPO            # dry run: reads, prints what would change
     python3 tools/repo_onboard.py OWNER/REPO --apply    # rulesets, App installs, one commit on repo-onboard/...; add --pr to open it
+    python3 tools/repo_onboard.py OWNER/REPO            # public: rulesets + token (standard); private: the git gate + standing read
+    python3 tools/repo_onboard.py OWNER/REPO --gate     # the gate for any repo; --standard: rulesets for a private repo
     python3 tools/repo_onboard.py OWNER/REPO --critical # the critical profile (also adds it to the critical set)
     python3 tools/repo_onboard.py OWNER/REPO --fork     # not your repo: fork it, onboard the fork
     python3 tools/repo_onboard.py --all                 # reconcile every listed repo; exit 3 means drift (run it on a schedule)

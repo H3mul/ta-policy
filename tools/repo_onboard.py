@@ -22,16 +22,19 @@ repo under `write.push.allow` (exact names: being listed is the attestation, and
 verified). No policy change, no branch. Merging that pull request is the whole approval; `--pr` opens it.
 
 Profiles (chosen by flag and by where the repo is):
-  standard     the default; `write.push.allow`.
+  (default)    chosen by visibility: a private repo takes the gate profile, a public repo the standard one.
+  standard     rulesets and the Pusher token in the workspace; `write.push.allow`. The default for a public repo;
+               `--standard` asks for it on a private repo (needs a plan with rulesets).
   --critical   a repo whose compromise widens an agent's reach (D20): admin bypass in pull-request mode is required,
                its CI must be static-only (offending workflows are listed, never edited), the policy remote is
                refused, and the entry is `write.push.critical`. The same PR adds it to the critical set (`critical:` in
                broker.yaml and a `[[repo]]` block in hardening/critical.toml). A repo already critical is refused
                without the flag; going back to standard needs `--demote`.
-  --gate       a private repo on a plan without rulesets (ta-git-gate): installs the Apps, lists it under
-               `write.push.gate`, writes NO rulesets and says so. A public repo is refused (it takes the standard
-               profile, which is stronger); a repo in another list is refused. The controller's git gate then enforces
-               ta/** for it; nothing at GitHub does, which is why only private repos without rulesets use it.
+  --gate       the controller's git gate enforces ta/** (ta-git-gate): lists the repo under `write.push.gate`, writes NO
+               rulesets and says so. Implied for a private repo; `--gate` also works on any other repo (a public repo
+               then gets no rulesets, so nothing at GitHub stops a push if the gate is bypassed). A repo in another
+               list is refused.
+  A private repo is also listed under `read.standing.allow` (no anonymous read; deny wins).
   policy       the checkout's own repo (equals TG_POLICY_REPO or its `origin`): no flag. Adds the required
                `agent-paths` check ruleset and the entry `write.push.policy` (D22b); `--critical` is an error there.
 A repo you do not administer is refused with a hint: `--fork` creates (or adopts) your fork of it with your own token
@@ -455,22 +458,18 @@ class Onboard:
             return False
         repo = info["full_name"].lower()
         self.private[repo] = bool(info.get("private"))
-        if profile == "gate" and not info.get("private"):
-            self.say(f"  FAIL {repo}: it is public. The gate serves private repos only; a public repo takes the standard "
-                     "profile (rulesets), which is stronger: run without --gate")
-            return False
+        if profile == "auto":  # a private repo goes through the gate, a public one gets rulesets
+            profile = "gate" if info.get("private") else "standard"
+            if profile == "gate":
+                self.say(f"  note {repo}: private repo: using the gate profile (--standard asks for rulesets instead)")
         if profile == "critical" and (bad := ci_findings(self.call, repo, self.static.get(repo.lower(), []))):
             for b in bad:
                 self.say(f"  FAIL {repo}: critical CI must be static-only: {b}")
             return False
         s, listed = self.call("GET", f"/repos/{repo}/rulesets?per_page=100&includes_parents=false")
-        if info.get("private") and s == 403 and profile in ("standard", "critical"):
-            # GitHub answers 403 to rulesets on a private repo of a plan without them (ta-git-gate A15): the git gate stands in
-            if profile == "critical":
-                self.say(f"  FAIL {repo}: a critical repo needs rulesets and GitHub refuses them here (private repo on a plan without rulesets, 403)")
-                return False
-            self.say(f"  note {repo}: private repo on a plan without rulesets (rulesets answer 403): using the gate profile")
-            profile = "gate"
+        if info.get("private") and s == 403 and profile == "critical":
+            self.say(f"  FAIL {repo}: a critical repo needs rulesets and GitHub refuses them here (private repo on a plan without rulesets, 403)")
+            return False
         self.profile[repo] = profile
         listed = listed if s == 200 and isinstance(listed, list) else []
         have = {r["name"]: r["id"] for r in listed}
@@ -479,8 +478,8 @@ class Onboard:
         want = rulesets_for(profile=profile)
         drift = [d for w in want for d in ruleset_diff(w, full.get(w["name"]))]
         if profile == "gate":
-            self.say(f"  note {repo}: no rulesets are written: GitHub cannot hold them here, the git gate enforces ta/** "
-                     "(write.push.gate). Nothing at GitHub stops a push if the gate is bypassed.")
+            self.say(f"  note {repo}: no rulesets are written (gate profile): the git gate enforces ta/** (write.push.gate). "
+                     "Nothing at GitHub stops a push if the gate is bypassed.")
         if foreign := sorted(set(have) - set(managed(profile))):
             self.say(f"  note {repo}: rulesets not managed here, left alone: {', '.join(foreign)}")
         if profile != "policy" and PATHS_NAME in have:
@@ -498,7 +497,8 @@ class Onboard:
             rid = have.get(body["name"])
             s, _ = self.call("PUT" if rid else "POST", f"/repos/{repo}/rulesets" + (f"/{rid}" if rid else ""), body)
             if s not in (200, 201):
-                self.say(f"  FAIL {repo}: writing ruleset {body['name']} gave {s}")
+                self.say(f"  FAIL {repo}: writing ruleset {body['name']} gave {s}"
+                         + (" (a private repo on a plan without rulesets: use the gate profile, the default for private repos)" if s == 403 and info.get("private") else ""))
                 return False
         s, listed = self.call("GET", f"/repos/{repo}/rulesets?per_page=100&includes_parents=false")
         back = [self.call("GET", f"/repos/{repo}/rulesets/{int(r['id'])}")[1] for r in listed] if s == 200 else []
@@ -637,8 +637,10 @@ def main(argv: list[str], call: Call | None = None) -> int:
                    help="onboard your fork of the one repo given (created or adopted; org and name optional)")
     p.add_argument("--critical", action="store_true", help="the critical profile (D20, A11)")
     p.add_argument("--gate", action="store_true",
-                   help="a private repo on a plan without rulesets: install the Apps and list it under write.push.gate; "
-                        "no rulesets are written, the controller's git gate enforces ta/** (ta-git-gate)")
+                   help="list it under write.push.gate; no rulesets are written, the controller's git gate enforces ta/** "
+                        "(ta-git-gate). Implied for a private repo; allowed on any repo")
+    p.add_argument("--standard", action="store_true",
+                   help="rulesets and the token in the workspace, even for a private repo (needs a plan with rulesets)")
     p.add_argument("--demote", action="store_true", help="allow a critical repo to go back to the standard profile")
     p.add_argument("--all", action="store_true", help="reconcile every repo the policy lists (at most 20)")
     p.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
@@ -649,8 +651,8 @@ def main(argv: list[str], call: Call | None = None) -> int:
     tpath = a.policy.parent.parent / "hardening" / "critical.toml"
     toml = tpath.read_text() if tpath.exists() else ""
     if a.all:
-        if a.repos or a.fork is not None or a.critical or a.gate:
-            print("--all takes no repos, --fork, --critical or --gate", file=sys.stderr)
+        if a.repos or a.fork is not None or a.critical or a.gate or a.standard:
+            print("--all takes no repos, --fork, --critical, --gate or --standard", file=sys.stderr)
             return 2
         a.repos = list(listed(text))
         if not a.repos:
@@ -661,8 +663,11 @@ def main(argv: list[str], call: Call | None = None) -> int:
             return 2
     elif not a.repos:
         p.error("name a repo (OWNER/REPO) or use --all")
-    if a.gate and (a.critical or a.demote or a.fork is not None):
-        print("--gate takes no --critical, --demote or --fork", file=sys.stderr)
+    if a.gate and (a.critical or a.demote or a.fork is not None or a.standard):
+        print("--gate takes no --critical, --standard, --demote or --fork", file=sys.stderr)
+        return 2
+    if a.standard and a.critical:
+        print("--standard and --critical are alternatives", file=sys.stderr)
         return 2
     if bad := [r for r in a.repos if not re.fullmatch(r"[\w.-]+/[\w.-]+", r)]:
         print(f"exact OWNER/REPO names only (no patterns): {bad[0]}", file=sys.stderr)
@@ -713,8 +718,10 @@ def main(argv: list[str], call: Call | None = None) -> int:
         elif a.all:
             plan[r] = kinds[r]
         elif kinds.get(r) == "gate":
-            print(f"  FAIL {r}: it is a gate repo: re-run with --gate to reconcile it", file=sys.stderr)
-            return 1
+            if a.standard:
+                print(f"  FAIL {r}: it is a gate repo: remove it from write.push.gate before onboarding it as standard", file=sys.stderr)
+                return 1
+            plan[r] = "gate"  # already gate-served: reconcile it as that
         elif kinds.get(r) == "critical" or r in crit_set or toml_has(toml, r):
             if a.demote:
                 plan[r] = "standard"
@@ -723,7 +730,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
                       file=sys.stderr)
                 return 1
         else:
-            plan[r] = "standard"
+            plan[r] = "standard" if a.standard or kinds.get(r) == "standard" else "auto"  # auto: by visibility, once the repo is read
     run.static = {r: static_names(text, r) for r in plan}
     good = {r: run.profile.get(r.lower(), pf) for r, pf in plan.items() if run.one(r, pf)}
     if not good:

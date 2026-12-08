@@ -348,11 +348,13 @@ class GateProfile(unittest.TestCase):
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
         self.assertTrue(any("no rulesets are written" in m for m in out))
 
-    def test_a_public_repo_is_refused_and_nothing_is_written(self):
+    def test_gate_is_allowed_on_a_public_repo_too_and_still_writes_no_rulesets(self):
         f, out = Fake(private=False), []
-        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x", "gate"))
-        self.assertTrue(all(m == "GET" for m, _ in f.calls))
-        self.assertTrue(any("public" in m for m in out))
+        o = onboard.Onboard(f, True, out.append)
+        self.assertTrue(o.one("H3mul/x", "gate"))  # --gate works on any repo
+        self.assertEqual(o.profile["h3mul/x"], "gate")
+        self.assertEqual(f.rulesets, [])
+        self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])
 
     def test_the_entry_goes_under_write_push_gate_only(self):
         new, _toml, notes = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
@@ -382,7 +384,8 @@ class GateProfile(unittest.TestCase):
         listed_allow = POLICY.replace("  push:\n", "  push:\n    allow: [h3mul/x]\n")
         self.assertEqual(self.run_main(listed_allow, "--gate", "--apply")[0], 1)
         in_gate = POLICY.replace("  push:\n", "  push:\n    gate: [h3mul/x]\n")
-        self.assertEqual(self.run_main(in_gate, "--apply")[0], 1)       # a gate repo without --gate: told to pass it
+        self.assertEqual(self.run_main(in_gate, "--apply")[0], 0)       # a gate repo is reconciled as gate without the flag
+        self.assertEqual(self.run_main(in_gate, "--standard")[0], 1)    # but not silently moved to standard
         self.assertEqual(self.run_main(in_gate, "--gate", fake=Fake(private=True, selection="all"))[0], 0)  # converged
 
     def test_the_policy_loader_of_the_broker_accepts_what_this_tool_writes(self):
@@ -507,16 +510,29 @@ class PrivateFallback(unittest.TestCase):
         self.assertNotIn("h3mul/x", [x.lower() for x in onboard.read_list(text, ("write", "push", "allow"))])
         self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])  # no ruleset write was attempted
 
-    def test_a_private_repo_that_can_hold_rulesets_stays_standard(self):
-        rc, text = self.run_main(Fake(private=True), "--apply")
+    def test_a_private_repo_takes_the_gate_even_if_it_could_hold_rulesets(self):
+        f = Fake(private=True)  # rulesets work here, the gate is still the default for a private repo
+        rc, text = self.run_main(f, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")))
+        self.assertFalse(f.rulesets)
+
+    def test_standard_asks_for_rulesets_on_a_private_repo(self):
+        rc, text = self.run_main(Fake(private=True), "--apply", "--standard")
         self.assertEqual(rc, 0)
         self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "allow")))
         self.assertNotIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")) or [])
 
+    def test_standard_on_a_private_repo_without_rulesets_fails_with_a_hint(self):
+        out = []
+        self.assertFalse(onboard.Onboard(Fake(private=True, no_rulesets=True), True, out.append).one("H3mul/x", "standard"))
+        self.assertIn("gate profile", out[-1])
+        self.assertEqual(self.run_main(Fake(private=True), "--standard", "--gate")[0], 2)  # alternatives
+
     def test_a_public_repo_is_never_demoted_to_the_gate(self):
         out = []
         o = onboard.Onboard(Fake(no_rulesets=True), False, out.append)
-        self.assertTrue(o.one("H3mul/x"))  # public: a 403 is not the plan limit, so it stays standard
+        self.assertTrue(o.one("H3mul/x", "auto"))  # public: standard by default
         self.assertEqual(o.profile["h3mul/x"], "standard")
         self.assertFalse(any("gate profile" in line for line in out))
 
