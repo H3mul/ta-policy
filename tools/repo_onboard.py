@@ -237,7 +237,8 @@ def edit_list(text: str, path: tuple[str, ...], add: list[str] = (), remove: lis
     new = [a for a in add if a.lower() not in {x.lower() for x in keep}]
     pad = " " * ind
     if flow:
-        lines[i] = f"{pad}{path[-1]}: [" + ", ".join(f'"{x}"' for x in [*keep, *new]) + "]"
+        tail = re.search(r"\]\s*(#.*)$", lines[i])  # a trailing comment survives the rewrite
+        lines[i] = f"{pad}{path[-1]}: [" + ", ".join(f'"{x}"' for x in [*keep, *new]) + "]" + (f" {tail.group(1)}" if tail else "")
         return "\n".join(lines)
     body = [ln for ln in lines[i + 1:stop] if not (_code(ln) and _clean(ln.lstrip()[1:]).lower() in rm)]
     while body and not body[-1].strip():

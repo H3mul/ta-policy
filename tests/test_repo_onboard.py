@@ -265,6 +265,7 @@ class PrivateReads(unittest.TestCase):
         self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")),
                          [*onboard.read_list(text, ("read", "standing", "allow")), "h3mul/openspec"])
         self.assertIn('"${TA_ADMIN,,}/terracotta-army"', new)  # the substitution syntax is not split on its commas
+        self.assertIn("# ta-policy: so the agent can propose changes", new)  # the comment on the list line survives
         self.assertIn("h3mul/openspec", onboard.read_list(new, ("write", "push", "gate")))
 
 
