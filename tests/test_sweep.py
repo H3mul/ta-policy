@@ -1,7 +1,9 @@
 import base64
 import copy
 import importlib.util
+import json
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -77,6 +79,18 @@ class Baseline(unittest.TestCase):
         self.break_it(p, lambda b: b.update(required_status_checks={"contexts": ["check"], "checks": []}), ("required checks", "fail"))
         self.break_it(p, lambda b: b.update(required_conversation_resolution={"enabled": False}), ("conversations resolved", "warn"))
 
+    def test_push_critical_repo_must_be_confined_to_the_namespace_in_pr_mode(self):
+        ro = sweep._onboard()
+        t, cfg = good(), {**CFG, "push_critical": True}
+        t[f"/repos/{R}/rulesets?includes_parents=true"] = (200, [{"id": 1}, {"id": 2}])
+        for i, rs in enumerate(ro.rulesets_for(profile="critical"), 1):
+            t[f"/repos/{R}/rulesets/{i}"] = (200, rs)
+        self.assertNotIn(("push confinement", "fail"), bad(run(t, cfg)))
+        for rs in t[f"/repos/{R}/rulesets/1"][1]["bypass_actors"]:
+            rs["bypass_mode"] = "always"
+        self.assertIn(("push confinement", "fail"), bad(run(t, cfg)))
+        self.assertNotIn(("push confinement", "fail"), bad(run(good(), CFG)))  # not a push-tier repo: no check
+
     def test_unprotected_branch_with_no_ruleset_fails_and_a_clean_ruleset_passes(self):
         t = good()
         t[f"/repos/{R}/branches/main/protection"] = (404, {"message": "Branch not protected"})
@@ -84,10 +98,44 @@ class Baseline(unittest.TestCase):
         t[f"/repos/{R}/rules/branches/main"] = (200, [{"type": "pull_request", "ruleset_id": 7},
                                                       {"type": "non_fast_forward", "ruleset_id": 7},
                                                       {"type": "deletion", "ruleset_id": 7}])
-        t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": []})
-        self.assertEqual(bad(run(t)), set())
+        t[f"/repos/{R}/rulesets/7"] = (200, {"name": "main-lock", "bypass_actors": []})
+        self.assertEqual(bad(run(t)), {("ruleset main-lock admin bypass", "warn")})  # stricter than the floor: warn, never fail
+        cmd = sweep.fix_lines(run(t))[0]
+        self.assertIn("-X PUT repos/H3mul/x/rulesets/7", cmd)
+        body = json.loads(cmd.splitlines()[1])
+        self.assertTrue(all(sweep._admin_pr_bypass(a) for a in body["bypass_actors"]))  # adds exactly what the floor allows
+        self.assertEqual(bad(run(t, {**CFG, "admin_bypass": False})), set())  # opt out: no bypass is intended
         t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": [{"actor_type": "RepositoryRole"}]})
         self.assertIn(("branch ruleset", "fail"), bad(run(t)))
+        admin = {"actor_type": "RepositoryRole", "actor_id": 5}
+        t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": [{**admin, "bypass_mode": "pull_request"}]})
+        self.assertNotIn(("branch ruleset", "fail"), bad(run(t)))  # R-D1: PR-mode admin bypass merges, never pushes
+        for actors in ([{**admin, "bypass_mode": "always"}], [{"actor_type": "Integration", "actor_id": 9, "bypass_mode": "pull_request"}]):
+            t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": actors})
+            self.assertIn(("branch ruleset", "fail"), bad(run(t)))  # an always-bypass or any App is a direct-push route
+            self.assertIn("tools/repo_onboard.py", " ".join(sweep.fix_lines(run(t))))  # drift points at the reconcile tool
+
+    def test_every_command_the_sweep_prints_names_a_script_that_exists(self):
+        for m in re.finditer(r"python3 (tools/\S+\.py)", (HERE / "tools" / "sweep.py").read_text()):
+            self.assertTrue((HERE / m.group(1)).is_file(), f"sweep.py points at {m.group(1)}, which is not in this repo")
+
+    def test_sweep_and_onboard_accept_the_same_bypass_lists(self):
+        """One definition of 'admin role in pull-request mode only': the sweep's branch-ruleset check and the onboarding
+        tool's `confined(profile="critical")` must agree on every bypass list, so neither can drift from the other."""
+        ro = sweep._onboard()
+        admin = {"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request"}
+        cases = [[], [admin], [{**admin, "bypass_mode": "always"}], [{**admin, "actor_id": 4}],
+                 [{**admin, "actor_type": "Integration"}], [admin, {**admin, "actor_type": "Team", "actor_id": 9}],
+                 [{"actor_type": "RepositoryRole"}], [{**admin, "bypass_mode": "exempt"}]]
+        for actors in cases:
+            found = [{**rs, "bypass_actors": actors} for rs in ro.rulesets_for(profile="critical")]
+            tool_ok = ro.confined(found, profile="critical") is None
+            t = good()
+            t[f"/repos/{R}/branches/main/protection"] = (404, {"message": "Branch not protected"})
+            t[f"/repos/{R}/rules/branches/main"] = (200, [{"type": k, "ruleset_id": 7} for k in ("pull_request", "non_fast_forward", "deletion")])
+            t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": actors})
+            sweep_ok = ("branch ruleset", "fail") not in bad(run(t))
+            self.assertEqual(sweep_ok, tool_ok, f"sweep says {sweep_ok}, repo_onboard says {tool_ok} for {actors}")
 
     def test_repo_settings(self):
         r = f"/repos/{R}"

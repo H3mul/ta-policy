@@ -1,7 +1,7 @@
 # Hardening baseline for critical repositories
 
 A repository is **critical** when whoever can change it can widen what an agent may do: the policy
-repo (the egress allowlist and, later, profiles and workflows), the engine repo that builds the
+repo (the broker policy and, later, workflows and apps), the engine repo that builds the
 images the pods run, and the Flux repo that defines the cluster. They are listed in
 `hardening/critical.toml`. `tools/sweep.py` checks each condition below every day; a failure opens
 or updates the issue **Hardening drift** here, and the scheduled run fails so GitHub notifies you.
@@ -20,7 +20,7 @@ The **administrator** is the repo owner unless `[admin] login` in `hardening/cri
 | Administrators included (`enforce_admins`) | yes | the agent's token acts as you, an administrator: without this it bypasses every rule |
 | No force push, no branch deletion | yes | history on `main` cannot be rewritten or removed |
 | Stale approvals dismissed, conversations resolved | warn | a late push cannot ride an old approval |
-| Branch rulesets instead of classic protection | accepted if they require a PR, block force pushes and deletion, and have **no bypass actors** | same guarantees |
+| Branch rulesets instead of classic protection | accepted if they require a PR, block force pushes and deletion, and have **no bypass actors except the admin role in pull-request mode** (that bypass merges a PR past its checks; nobody, the admin included, pushes the default branch directly: no `always` bypass, no App, no deploy key) | same guarantees |
 | Auto-merge off | yes | a PR must not merge itself the moment checks pass |
 | Secret scanning and push protection on | yes | a pasted token is stopped before it is public |
 | Actions limited to selected actions plus the policy's `allowed_actions`; workflows use nothing else; third-party ones pinned by SHA (`pin_actions`) | yes (`actions = "any"` is accepted with a warning) | a third-party action runs with the repo's secrets |
@@ -85,8 +85,8 @@ homelab-k3s-flux none yet (`"required_status_checks": null`).
 terracotta-army and the Flux repo once the work in flight is pushed; after that every change is a PR with
 green checks.
 
-Only in the web UI: the `egress-approval` and `hardening-read` environments here, the `release` environment on
-terracotta-army (you as reviewer, deployment tags `v*`; its `images` job waits on it), the writer App installed on this repo. Not
+Only in the web UI: the `hardening-read` environment here, the `release` environment on
+terracotta-army (you as reviewer, deployment tags `v*`; its `images` job waits on it). Not
 visible to the sweep at all: two-factor on the account and which Apps are installed.
 
 ## Running the sweep
@@ -105,5 +105,5 @@ The token below is for the daily workflow only; a manual run needs none.
    **UNKNOWN** names the permission the token still lacks.
 
 Limits to know: GitHub turns off scheduled workflows in a public repo after 60 days without any
-activity, which would silence the nag (egress PRs and merges count as activity); and a token that
+activity, which would silence the nag (policy PRs and merges count as activity); and a token that
 expires makes every check UNKNOWN, which fails the run and nags too.

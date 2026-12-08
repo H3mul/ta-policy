@@ -14,6 +14,8 @@
 #   owners        extra CODEOWNERS owners (the administrator owns everything; no file is needed)
 #   admin         this repo's administrator (default: the policy's, else the repo owner)
 #   environments  environments that must exist with the administrator as a required reviewer
+#   admin_bypass  false: a ruleset with no bypass actor is intended (default true: the sweep warns and prints the command that
+#                 adds the admin role in pull-request mode, the only bypass the floor allows)
 #   protect_tags  a tag ruleset must exist (release tags); terracotta-army gates releases with the `release`
 #                 environment instead (a ruleset with no bypass also works, but you must lift it to tag)
 
@@ -29,8 +31,7 @@
 [[repo]]
 name = "H3mul/ta-policy"
 visibility = "public"
-checks = ["check", "approve"]
-environments = ["egress-approval"]
+checks = ["check"]
 
 [[repo]]
 name = "H3mul/terracotta-army"
