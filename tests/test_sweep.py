@@ -1,6 +1,7 @@
 import base64
 import copy
 import importlib.util
+import json
 import pathlib
 import re
 import sys
@@ -97,8 +98,13 @@ class Baseline(unittest.TestCase):
         t[f"/repos/{R}/rules/branches/main"] = (200, [{"type": "pull_request", "ruleset_id": 7},
                                                       {"type": "non_fast_forward", "ruleset_id": 7},
                                                       {"type": "deletion", "ruleset_id": 7}])
-        t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": []})
-        self.assertEqual(bad(run(t)), set())
+        t[f"/repos/{R}/rulesets/7"] = (200, {"name": "main-lock", "bypass_actors": []})
+        self.assertEqual(bad(run(t)), {("ruleset main-lock admin bypass", "warn")})  # stricter than the floor: warn, never fail
+        cmd = sweep.fix_lines(run(t))[0]
+        self.assertIn("-X PUT repos/H3mul/x/rulesets/7", cmd)
+        body = json.loads(cmd.split("JSON\n")[1])
+        self.assertTrue(all(sweep._admin_pr_bypass(a) for a in body["bypass_actors"]))  # adds exactly what the floor allows
+        self.assertEqual(bad(run(t, {**CFG, "admin_bypass": False})), set())  # opt out: no bypass is intended
         t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": [{"actor_type": "RepositoryRole"}]})
         self.assertIn(("branch ruleset", "fail"), bad(run(t)))
         admin = {"actor_type": "RepositoryRole", "actor_id": 5}

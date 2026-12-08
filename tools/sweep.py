@@ -246,11 +246,18 @@ class Sweep:
             return False
         types = {x.get("type") for x in rules}
         missing = {"pull_request", "non_fast_forward", "deletion"} - types
-        bypass = []
-        for rid in {x.get("ruleset_id") for x in rules}:
+        bypass, strict = [], []
+        for rid in sorted({x.get("ruleset_id") for x in rules}):
             st, rs = self.get(f"/repos/{self.repo}/rulesets/{rid}")
             if st == 200 and isinstance(rs, dict):
                 bypass += [a for a in rs.get("bypass_actors") or [] if not _admin_pr_bypass(a)]
+                if rs.get("bypass_actors") == []:
+                    strict.append((rid, rs.get("name") or rid))
+        if self.cfg.get("admin_bypass", True):
+            for rid, name in strict:  # stricter than the floor, so a warning: nobody can merge past a failing check
+                body = json.dumps({"bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]})
+                self.add(f"ruleset {name} admin bypass", False, "no bypass actor: not even the administrator can merge a PR past a failing check",
+                         f"gh api -X PUT repos/{self.repo}/rulesets/{rid} --input - <<'JSON'\n{body}\nJSON", level="warn")
         self.add("branch ruleset", not missing and not bypass,
                  (f"rules missing: {sorted(missing)}" if missing else "")
                  + ("; bypass beyond the admin role in pull-request mode (an `always` bypass or an App counts)" if bypass else ""),
