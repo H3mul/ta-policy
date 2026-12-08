@@ -234,6 +234,40 @@ class Run(unittest.TestCase):
             self.assertNotIn("Manual step", out.getvalue())  # a clean repo gets no prompt
 
 
+class PrivateReads(unittest.TestCase):
+    """A private repo has no anonymous read, so onboarding it also lists it under read.standing.allow."""
+    TEXT = ('read:\n  standing:\n    allow: ["${TA_ADMIN,,}/terracotta-army"]\n    deny: ["h3mul/secret"]\nwrite:\n  push:\n    allow:\n      - h3mul/containers\n')
+
+    def plan(self, repo, profile="standard", private=True, text=None):
+        return onboard.policy_plan(text or self.TEXT, repo, profile, "", False, private)
+
+    def test_a_private_repo_is_added_to_standing_read(self):
+        new, _, notes = self.plan("h3mul/openspec", "gate")
+        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")), ["${TA_ADMIN,,}/terracotta-army", "h3mul/openspec"])
+        self.assertIn("h3mul/openspec -> read.standing.allow (private)", notes)
+
+    def test_a_public_repo_needs_no_read_entry(self):
+        new, _, notes = self.plan("h3mul/containers2", private=False)
+        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")), ["${TA_ADMIN,,}/terracotta-army"])
+        self.assertFalse([n for n in notes if "read.standing" in n])
+
+    def test_already_listed_or_denied_is_left_alone(self):
+        text = self.TEXT.replace('"${TA_ADMIN,,}/terracotta-army"', '"${TA_ADMIN,,}/terracotta-army", "h3mul/openspec"')
+        self.assertFalse([n for n in self.plan("h3mul/openspec", text=text)[2] if "read.standing" in n])
+        new, _, notes = self.plan("h3mul/secret")  # deny wins: never widened by onboarding
+        self.assertNotIn("h3mul/secret", onboard.read_list(new, ("read", "standing", "allow")))
+        self.assertFalse([n for n in notes if "read.standing" in n])
+
+    def test_the_real_policy_shape_is_editable(self):
+        text = (HERE / "deploy" / "broker.yaml").read_text()
+        new, _, notes = onboard.policy_plan(text, "h3mul/openspec", "gate", "", False, True)
+        self.assertIsNotNone(new)
+        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")),
+                         [*onboard.read_list(text, ("read", "standing", "allow")), "h3mul/openspec"])
+        self.assertIn('"${TA_ADMIN,,}/terracotta-army"', new)  # the substitution syntax is not split on its commas
+        self.assertIn("h3mul/openspec", onboard.read_list(new, ("write", "push", "gate")))
+
+
 class Draft(unittest.TestCase):
     def test_commits_one_edit_on_a_new_branch(self):
         with tempfile.TemporaryDirectory() as d:

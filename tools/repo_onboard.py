@@ -192,7 +192,9 @@ def _items(lines: list[str], loc: tuple[int, int, int]) -> tuple[list[str], int,
     i, ind, end = loc
     rest = lines[i].split(":", 1)[1].split("#")[0].strip()
     if rest.startswith("["):
-        return [_clean(x) for x in rest.strip("[]").split(",") if x.strip()], i + 1, True
+        # split on commas outside quotes: an item such as "${TA_ADMIN,,}/repo" has commas of its own
+        parts = re.findall(r"""\s*("[^"]*"|'[^']*'|[^,]+)\s*(?:,|$)""", rest.strip("[]"))
+        return [_clean(x) for x in parts if x.strip()], i + 1, True
     j, out = i + 1, []
     while j < end and (not _code(lines[j]) or re.match(r"\s*-\s", lines[j])):
         if _code(lines[j]):
@@ -505,7 +507,8 @@ class Onboard:
         return True
 
 
-def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool = False) -> tuple[str | None, str | None, list[str]]:
+def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool = False,
+                private: bool = False) -> tuple[str | None, str | None, list[str]]:
     """(new broker.yaml text, new critical.toml text, what changes) for one repo under its profile. A None text means
     "not editable here: make the change by hand"; the third item says what."""
     r, notes = repo.lower(), []
@@ -538,6 +541,11 @@ def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool 
             new = edit_list(new, ("write", "push", "critical"), remove=[r]) if new is not None else None
             new = edit_list(new, ("critical",), remove=[r]) if new is not None else None
             notes.append(f"{r} demoted: removed from write.push.critical and critical (remove its hardening/critical.toml block by hand)")
+    if private and new is not None and (have := read_list(new, ("read", "standing", "allow"))) is not None \
+            and r not in {x.lower() for x in have} and r not in {x.lower() for x in read_list(new, ("read", "standing", "deny")) or []}:
+        # a private repo has no anonymous read: the agent can only read it if the policy lists it (public repos need no entry)
+        new = edit_list(new, ("read", "standing", "allow"), add=[r])
+        notes.append(f"{r} -> read.standing.allow (private)")
     return new, newtoml, notes
 
 
@@ -552,7 +560,7 @@ def draft(policy: pathlib.Path, plan: dict[str, str], record: dict[str, str] | N
     for repo, profile in plan.items():
         if profile == "critical" and tpath.exists() and not toml_has(newtoml, repo):
             newtoml = toml_add(newtoml, repo, (private or {}).get(repo, False))
-        edited, _, n = policy_plan(new, repo, profile, newtoml, demote)
+        edited, _, n = policy_plan(new, repo, profile, newtoml, demote, (private or {}).get(repo, False))
         if edited is None:
             raise SystemExit(f"cannot edit {policy} safely for {repo}: make these changes by hand: " + "; ".join(n or [repo]))
         new, notes = edited, notes + [x for x in n if "hardening/critical.toml" not in x or not tpath.exists()]
@@ -698,7 +706,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if not good:
         return 1
     drift = [r for r in good if run.drift.get(r)]
-    newly = [r for r, pf in good.items() if policy_plan(text, r, pf, toml, a.demote)[2]]  # repos this run puts in the policy: the new ones need installs
+    newly = [r for r, pf in good.items() if policy_plan(text, r, pf, toml, a.demote, run.private.get(r, False))[2]]  # repos this run puts in the policy: the new ones need installs
     pending = None
     try:
         pending = draft(a.policy, good, run.record, me["login"], private=run.private, demote=a.demote) if a.apply else None
@@ -708,7 +716,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if not a.apply:
         new_text = text
         for r, pf in good.items():
-            edited, _, n = policy_plan(new_text, r, pf, toml, a.demote)
+            edited, _, n = policy_plan(new_text, r, pf, toml, a.demote, run.private.get(r, False))
             if n:
                 drift.append(r)
                 print(f"  policy: {'; '.join(n)}")
