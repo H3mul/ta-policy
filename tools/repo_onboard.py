@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repo-onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
 
-    repo_onboard.py OWNER/REPO... [--apply] [--pr] [--critical|--gate] [--demote] [--pusher-app SLUG --reader-app SLUG]
+    repo_onboard.py OWNER/REPO... [--apply] [--pr] [--critical|--gate] [--demote]
                                   [--policy deploy/broker.yaml]
     repo_onboard.py --all [--apply] [--pr]                         reconcile every repo the policy lists
     repo_onboard.py UPSTREAM/REPO --fork [ORG | ORG/NAME] [--apply] [--pr]   (you do not admin the repo: fork it first)
@@ -15,8 +15,8 @@ would draft. Exit 0: nothing to change. Exit 3: drift (usable on a schedule). Ex
   1. the rulesets `ta-confinement` and `ta-confinement-tags` (agents: ta/** only; the admin role may bypass, in
      pull-request mode only), updated when they differ, never deleting a ruleset it does not manage (reported),
   2. reads them back and checks the bypass lists (only your token can see them; this is the attestation),
-  3. tells you which repos to add to the Pusher and Reader App installations by hand (a link and the names; no credential we
-     hold can change an installation, ta-v1-scope-reset A16) and waits for you, then records the installs as unverified,
+  3. for a repo new to the policy, tells you which repos to add to the Pusher and Reader Apps by hand (the settings link and
+     the names; no credential we hold can change an installation, ta-v1-scope-reset A16), then records the installs as unverified,
 and for the repos that passed, on a new branch `repo-onboard/...`, commits the policy edit to `deploy/broker.yaml`: the
 repo under `write.push.allow` (exact names: being listed is the attestation, and the commit message records what was
 verified). No policy change, no branch. Merging that pull request is the whole approval; `--pr` opens it.
@@ -303,36 +303,22 @@ def placement(text: str, repo: str) -> set[str]:
     return out
 
 
-def app_slugs(text: str) -> dict[str, str]:
-    """`apps.<role>.slug` from the policy file's flow or block layout (no YAML library here); {} if absent."""
-    out = {}
-    for role in ("reader", "pusher"):
-        m = (re.search(rf"^\s+{role}:\s*\{{[^}}\n]*\bslug:\s*['\"]?([\w-]+)", text, re.M)
-             or re.search(rf"^\s+{role}:\s*\n(?:\s+\w+:.*\n)*?\s+slug:\s*['\"]?([\w-]+)", text, re.M))
-        if m:
-            out[role] = m.group(1)
-    return out
+ROLES = ("Pusher", "Reader")  # the Apps a repo is added to by hand
 
 
-def app_install_ids(text: str) -> dict[str, int]:
-    """`github_apps.<role>.installation_id`, keyed like the App names the tool uses (Pusher, Reader); {} if absent."""
-    out = {}
-    for role in ("reader", "pusher"):
-        m = (re.search(rf"^\s+{role}:\s*\{{[^}}\n]*\binstallation_id:\s*(\d+)", text, re.MULTILINE)
-             or re.search(rf"^\s+{role}:\s*\n(?:\s+\w+:.*\n)*?\s+installation_id:\s*(\d+)", text, re.MULTILINE))
-        if m:
-            out[role.title()] = int(m.group(1))
-    return out
+def by_hand(run: "Onboard", repos: list[str]) -> dict[str, list[str]]:
+    """What the operator adds to each App: the repos this run changes (a clean repo needs no prompt)."""
+    names = sorted({run.names.get(r.lower(), r) for r in repos})
+    return {role: names for role in ROLES} if names else {}
 
 
-def manual_steps(manual: dict[str, tuple[int, list[str]]]) -> list[str]:
+def manual_steps(manual: dict[str, list[str]]) -> list[str]:
     """The operator's part of onboarding: GitHub lets no credential we hold change an installation (A16)."""
     if not manual:
         return []
     out = ["", "Manual step: add the repos to the Apps (GitHub allows no API call for this)",
-           "  Open https://github.com/settings/installations, Configure, Repository access, add:"]
-    for role, (inst, repos) in manual.items():
-        out.append(f"    {role} App (installation {inst}, https://github.com/settings/installations/{inst}): {', '.join(repos)}")
+           "  Open https://github.com/settings/installations, Configure the App, Repository access, add:"]
+    out += [f"    {role} App: {', '.join(repos)}" for role, repos in manual.items()]
     return out
 
 
@@ -447,40 +433,14 @@ def ci_findings(call: Call, repo: str, static: list[str] = ()) -> list[str]:
 
 
 class Onboard:
-    def __init__(self, call: Call, apps: dict[str, str], apply: bool, say: Callable[[str], None] = print,
-                 install_ids: dict[str, int] | None = None):
-        self.call, self.apps, self.apply, self.say = call, apps, apply, say
-        self.install_ids = install_ids or {}  # role -> installation id, for a login that cannot list installations
-        self._inst: list[dict] | None = None
-        self._listed = 0  # HTTP status of the installations listing
-        self.manual: dict[str, tuple[int, list[str]]] = {}  # role -> (installation id, repos to add by hand)
+    def __init__(self, call: Call, apply: bool, say: Callable[[str], None] = print):
+        self.call, self.apply, self.say = call, apply, say
+        self.names: dict[str, str] = {}  # repo -> its name as GitHub spells it, for the manual install step
         self.upstream: dict[str, str] = {}  # fork -> the repo it was forked from
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
         self.drift: dict[str, list[str]] = {}  # repo -> what differs from the desired state (empty: converged)
         self.private: dict[str, bool] = {}
         self.static: dict[str, list[str]] = {}  # critical repo -> workflows the policy lists as static
-
-    def installations(self) -> list[dict]:
-        if self._inst is None:
-            s, d = self.call("GET", "/user/installations?per_page=100")
-            self._listed = s
-            self._inst = d.get("installations", []) if s == 200 and isinstance(d, dict) else []
-        return self._inst
-
-    def _covered(self, inst: dict, repo_id: int) -> bool:
-        """Is the repo in the installation? Unknown counts as no: adding is idempotent."""
-        page = 1
-        while page <= 20:
-            s, d = self.call("GET", f"/user/installations/{inst['id']}/repositories?per_page=100&page={page}")
-            if s != 200 or not isinstance(d, dict):
-                return False
-            got = d.get("repositories") or []
-            if any(r.get("id") == repo_id for r in got):
-                return True
-            if len(got) < 100:
-                return False
-            page += 1
-        return False
 
     def one(self, repo: str, profile: str = "standard") -> bool:
         """True if the repo is (or, in a dry run, would be) fit for the policy edit. `self.drift[repo]` says what differs."""
@@ -513,30 +473,8 @@ class Onboard:
             self.say(f"  note {repo}: rulesets not managed here, left alone: {', '.join(foreign)}")
         if profile != "policy" and PATHS_NAME in have:
             self.say(f"  note {repo}: ruleset {PATHS_NAME} is for the policy remote only; left alone")
-        owner = repo.split("/")[0]
-        todo = []  # (role, installation) to add
-        for role, slug in self.apps.items():
-            inst = next((i for i in self.installations()
-                         if (i.get("app_slug") == slug if slug else i.get("id") == self.install_ids.get(role))
-                         and (i.get("account") or {}).get("login", "").lower() == owner), None)
-            if inst is None and self._listed != 200:
-                # an OAuth login (gh) cannot list installations (HTTP 403: App tokens only), but may still add a repo to one
-                if not self.install_ids.get(role):
-                    self.say(f"  FAIL {repo}: this login cannot list installations (HTTP {self._listed}); set "
-                             f"github_apps.{role.lower()}.installation_id (the number in the App's Configure page URL)")
-                    return False
-                todo.append((role, {"id": self.install_ids[role]}))
-                drift.append(f"{role} App: add the repo by hand (installation {self.install_ids[role]}; this login cannot read installs back)")
-                continue
-            if inst is None:
-                self.say(f"  FAIL {repo}: the {role} App ({slug or self.install_ids.get(role)}) is not installed on {owner}: install it on GitHub first")
-                return False
-            if inst.get("repository_selection") != "all" and not self._covered(inst, info["id"]):
-                todo.append((role, inst))
-                drift.append(f"{role} App not installed on the repo")
         self.drift[repo] = drift
-        for role, inst in todo:
-            self.manual.setdefault(role, (inst["id"], []))[1].append(info.get("full_name") or repo)
+        self.names[repo] = info.get("full_name") or repo
         if not self.apply:
             self.say(f"  {repo} [{profile}]: " + ("converged" if not drift else "would change:"))
             for d in drift:
@@ -556,8 +494,7 @@ class Onboard:
         if profile != "gate" and (why := confined(back, profile=profile)):
             self.say(f"  FAIL {repo}: rulesets do not read back as confined: {why}")
             return False
-        apps = (f"{' and '.join(self.apps)} Apps installed" if not todo else
-                f"App installs NOT verified, to be added by hand: {', '.join(r for r, _ in todo)}")
+        apps = f"App installs NOT verified, to be added by hand: {', '.join(ROLES)}"
         ids = [int(r["id"]) for r in back if r.get("name") in managed(profile)]
         self.record[repo] = (f"{repo} (id {info['id']}, gate): private, no rulesets written (the git gate enforces ta/**); "
                              f"{apps}" if profile == "gate" else
@@ -676,8 +613,6 @@ def main(argv: list[str], call: Call | None = None) -> int:
     p.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
     p.add_argument("--pr", action="store_true", help="with --apply: push the branch and open the pull request")
     p.add_argument("--policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml")
-    p.add_argument("--pusher-app", help="the Pusher App's slug (default: apps.pusher.slug, or github_apps, in the policy)")
-    p.add_argument("--reader-app", help="the Reader App's slug (default: apps.reader.slug, or github_apps, in the policy)")
     a = p.parse_args(argv)
     text = a.policy.read_text() if a.policy.exists() else ""
     tpath = a.policy.parent.parent / "hardening" / "critical.toml"
@@ -701,13 +636,6 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if bad := [r for r in a.repos if not re.fullmatch(r"[\w.-]+/[\w.-]+", r)]:
         print(f"exact OWNER/REPO names only (no patterns): {bad[0]}", file=sys.stderr)
         return 2
-    known = app_slugs(text) if text else {}
-    apps = {"Pusher": a.pusher_app or known.get("pusher", ""), "Reader": a.reader_app or known.get("reader", "")}
-    ids = app_install_ids(text) if text else {}
-    if not all(apps[r] or ids.get(r) for r in apps):  # an installation id names the App as well as a slug does
-        print(f"name both Apps: github_apps.<reader|pusher>.installation_id (or .slug) in {a.policy.name}, or --pusher-app and --reader-app",
-              file=sys.stderr)
-        return 2
     if call is None:
         token = gh_token()
         if not token:
@@ -719,7 +647,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
         print(f"gh login rejected by GitHub ({s})", file=sys.stderr)
         return 2
     print(f"{'Applying' if a.apply else 'Dry run'} as {me['login']}:")
-    run = Onboard(call, apps, a.apply, install_ids=ids)
+    run = Onboard(call, a.apply)
     if a.fork is not None:
         if len(a.repos) != 1 or a.critical:
             print("--fork takes exactly one repo and no --critical", file=sys.stderr)
@@ -770,10 +698,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if not good:
         return 1
     drift = [r for r in good if run.drift.get(r)]
-    for line in manual_steps(run.manual):
-        print(line)
-    if a.apply and run.manual and sys.stdin.isatty():
-        input("Press Enter when the repos are added (the policy commit comes next; nothing here can verify it): ")
+    newly = [r for r, pf in good.items() if policy_plan(text, r, pf, toml, a.demote)[2]]  # repos this run puts in the policy: the new ones need installs
     pending = None
     try:
         pending = draft(a.policy, good, run.record, me["login"], private=run.private, demote=a.demote) if a.apply else None
@@ -792,12 +717,18 @@ def main(argv: list[str], call: Call | None = None) -> int:
         if not drift:
             print("Nothing to change.")
         else:
+            for line in manual_steps(by_hand(run, newly)):
+                print(line)
             print("Re-run with --apply to make these changes and draft the policy commit.")
         return 1 if failed else (3 if drift else 0)
     if pending is None:
         print("The policy already lists these repos in the right place: no commit.")
     else:
         print(f"Committed on branch {pending}: {', '.join(good)}.")
+        steps = manual_steps(by_hand(run, newly))
+        print(*steps, sep="\n")
+        if steps and sys.stdin.isatty():
+            input("Press Enter once the repos are added (nothing here can verify it): ")
         if a.pr:
             subprocess.run(["git", "push", "-u", "origin", pending], cwd=a.policy.parent, check=True)
             subprocess.run(["gh", "pr", "create", "--fill"], cwd=a.policy.parent, check=True)

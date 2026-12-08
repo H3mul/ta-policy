@@ -12,15 +12,12 @@ onboard = importlib.util.module_from_spec(spec)
 sys.modules["repo_onboard"] = onboard
 spec.loader.exec_module(onboard)
 
-APPS = {"Pusher": "pusher", "Reader": "reader"}
 
 
 class Fake:
     """GitHub as far as onboarding sees it."""
 
-    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False, no_list=False, put_status=204):
-        self.put_status = put_status  # what GitHub answers to adding a repo to an installation
-        self.no_list = no_list  # an OAuth login: GitHub answers 403 to the installations listing
+    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False):
         self.admin, self.selection, self.hide, self.calls, self.rulesets = admin, selection, hide_bypass, [], []
         self.private = private
 
@@ -28,13 +25,6 @@ class Fake:
         self.calls.append((method, path))
         if path == "/user":
             return 200, {"login": "h3mul"}
-        if path.startswith("/user/installations?"):
-            if self.no_list:
-                return 403, {"message": "You must authenticate with an access token authorized to a GitHub App"}
-            return 200, {"installations": [{"id": i, "app_slug": s, "account": {"login": "h3mul"},
-                                            "repository_selection": self.selection} for i, s in ((1, "pusher"), (2, "reader"))]}
-        if method == "PUT" and path.startswith("/user/installations/"):
-            return self.put_status, {}
         if path.lower() == "/repos/h3mul/x":
             return 200, {"id": 7, "full_name": "H3mul/x", "private": self.private, "permissions": {"admin": self.admin}}
         if path.endswith("/rulesets?per_page=100&includes_parents=false"):
@@ -140,7 +130,7 @@ class Forks(unittest.TestCase):
     def test_not_admin_hint_and_no_writes(self):
         f = Fake(admin=False)
         out = []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x"))
         self.assertIn("--fork", out[0])
         self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
 
@@ -162,15 +152,6 @@ class Rulesets(unittest.TestCase):
         self.assertIn("tags", onboard.confined(hidden))
 
 
-class Slugs(unittest.TestCase):
-    def test_read_from_the_policys_apps_block(self):
-        flow = "apps:\n  reader: {client_id: Iv1.r, slug: ta-reader}\n  pusher: {client_id: Iv1.p, slug: 'ta-pusher'}\nread: {}\n"
-        block = "apps:\n  reader:\n    client_id: Iv1.r\n    slug: ta-reader\n  pusher:\n    slug: ta-pusher\n"
-        for text in (flow, block):
-            self.assertEqual(onboard.app_slugs(text), {"reader": "ta-reader", "pusher": "ta-pusher"})
-        self.assertEqual(onboard.app_slugs(POLICY), {})
-
-
 class Edit(unittest.TestCase):
     def test_starts_the_list_under_push_and_keeps_the_rest(self):
         t = onboard.add_to_list(POLICY, "allow", ["h3mul/x"])
@@ -190,25 +171,24 @@ class Edit(unittest.TestCase):
 class Run(unittest.TestCase):
     def test_dry_run_reads_and_changes_nothing(self):
         f, out = Fake(), []
-        self.assertTrue(onboard.Onboard(f, APPS, False, out.append).one("H3mul/x"))
+        self.assertTrue(onboard.Onboard(f, False, out.append).one("H3mul/x"))
         self.assertTrue(all(m == "GET" for m, _ in f.calls))
 
     def test_apply_writes_verifies_and_installs(self):
         f, out = Fake(), []
-        o = onboard.Onboard(f, APPS, True, out.append)
+        o = onboard.Onboard(f, True, out.append)
         self.assertTrue(o.one("H3mul/x"))
         self.assertEqual({r["name"] for r in f.rulesets}, set(onboard.NAMES))
-        self.assertEqual(o.manual, {"Pusher": (1, ["H3mul/x"]), "Reader": (2, ["H3mul/x"])})  # the operator adds the repo by hand
-        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])  # installs are manual (A16)
+        self.assertFalse([c for c in f.calls if "/user/installations" in c[1]])  # installs are manual (A16): no credential can, none is tried
 
     def test_all_repos_installations_are_not_touched(self):
         f = Fake(selection="all")
-        self.assertTrue(onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x"))
+        self.assertTrue(onboard.Onboard(f, True, lambda s: None).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_a_non_admin_is_refused_before_any_write(self):
         f, out = Fake(admin=False), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_patterns_are_refused_before_any_call(self):
@@ -217,56 +197,41 @@ class Run(unittest.TestCase):
 
     def test_hidden_bypass_lists_mean_no_installs(self):
         f, out = Fake(hide_bypass=True), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
-    def test_a_login_that_cannot_list_installations_leaves_the_add_to_the_operator(self):
-        f, out = Fake(no_list=True), []
-        o = onboard.Onboard(f, APPS, True, out.append, install_ids={"Pusher": 11, "Reader": 22})
-        self.assertTrue(o.one("H3mul/x"))  # the rulesets and the policy edit still go ahead
-        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
-        self.assertEqual(o.manual, {"Pusher": (11, ["H3mul/x"]), "Reader": (22, ["H3mul/x"])})
-        self.assertIn("NOT verified", next(iter(o.record.values())))
-        self.assertNotIn("Apps installed", " ".join(o.record.values()))
-
-    def test_the_manual_step_names_the_repos_and_the_settings_links(self):
-        text = "\n".join(onboard.manual_steps({"Pusher": (11, ["H3mul/a", "H3mul/b"]), "Reader": (22, ["H3mul/a"])}))
-        for want in ("https://github.com/settings/installations", "installations/11", "installations/22", "H3mul/a, H3mul/b"):
+    def test_the_manual_step_names_the_repos_and_the_generic_settings_link(self):
+        text = "\n".join(onboard.manual_steps({"Pusher": ["H3mul/a", "H3mul/b"], "Reader": ["H3mul/a"]}))
+        for want in ("https://github.com/settings/installations", "Pusher App: H3mul/a, H3mul/b", "Reader App: H3mul/a"):
             self.assertIn(want, text)
         self.assertEqual(onboard.manual_steps({}), [])  # nothing to add: nothing printed
 
-    def test_a_login_that_cannot_list_installations_and_no_id_fails_naming_the_key(self):
-        f, out = Fake(no_list=True), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append, install_ids={"Reader": 22}).one("H3mul/x"))
-        self.assertIn("github_apps.pusher.installation_id", out[-1])
-        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
+    def test_the_record_says_the_installs_are_not_verified(self):
+        o = onboard.Onboard(Fake(), True, lambda s: None)
+        self.assertTrue(o.one("H3mul/x"))
+        self.assertIn("NOT verified", next(iter(o.record.values())))
+        self.assertNotIn("Apps installed", " ".join(o.record.values()))
 
-    def test_an_installation_id_names_the_app_when_there_is_no_slug(self):
-        f = Fake()  # listing works: pusher is installation 1, reader 2
-        self.assertTrue(onboard.Onboard(f, {"Pusher": "", "Reader": ""}, True, lambda s: None, install_ids={"Pusher": 1, "Reader": 2}).one("H3mul/x"))
-        out = []
-        self.assertFalse(onboard.Onboard(Fake(), {"Pusher": "", "Reader": "reader"}, True, out.append, install_ids={"Pusher": 99}).one("H3mul/x"))
-        self.assertIn("not installed", out[-1])
-
-    def test_an_id_alone_is_enough_to_start_but_neither_is_not(self):
-        pol = "github_apps:\n  reader: {installation_id: 2}\n  pusher: {slug: p}\n"
-        d = pathlib.Path(tempfile.mkdtemp())
-        (d / "b.yaml").write_text(pol)
-        self.assertEqual(onboard.main(["H3mul/x", "--policy", str(d / "b.yaml")], call=Fake()), 1)  # got past naming the Apps
-        (d / "c.yaml").write_text("github_apps:\n  reader: {slug: r}\n")
-        self.assertEqual(onboard.main(["H3mul/x", "--policy", str(d / "c.yaml")], call=Fake()), 2)  # pusher unnamed
-
-    def test_installation_ids_are_read_from_either_policy_layout(self):
-        flow = "github_apps:\n  reader: {client_id: \"x\", slug: r, installation_id: 5}\n  pusher: {slug: p, installation_id: 6}\n"
-        block = "github_apps:\n  reader:\n    slug: r\n    installation_id: 5\n  pusher:\n    slug: p\n    installation_id: 6\n"
-        for text in (flow, block):
-            self.assertEqual(onboard.app_install_ids(text), {"Reader": 5, "Pusher": 6})
-        self.assertEqual(onboard.app_install_ids("github_apps:\n  reader: {slug: r}\n"), {})
-
-    def test_a_missing_app_installation_fails_the_repo(self):
-        out = []
-        self.assertFalse(onboard.Onboard(Fake(), {"Pusher": "nope", "Reader": "reader"}, True, out.append).one("H3mul/x"))
-        self.assertIn("not installed", out[-1])
+    def test_the_manual_step_is_shown_only_for_repos_the_run_puts_in_the_policy(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text(POLICY)
+            argv = ["H3mul/x", "--policy", str(pol)]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(onboard.main(argv, call=Fake()), 3)  # not yet in the policy
+            self.assertIn("https://github.com/settings/installations", out.getvalue())
+            self.assertIn("Pusher App: H3mul/x", out.getvalue())
+            pol.write_text(POLICY.replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
+            f = Fake()
+            onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(onboard.main(argv, call=f), 0)  # already onboarded and converged
+            self.assertNotIn("Manual step", out.getvalue())  # a clean repo gets no prompt
 
 
 class Draft(unittest.TestCase):
@@ -298,12 +263,12 @@ class GateProfile(unittest.TestCase):
             pol.write_text(text)
             git("add", "."), git("commit", "-qm", "init"), git("switch", "-q", "-c", "work")
             f = fake or Fake(private=True)
-            rc = onboard.main(["h3mul/x", "--policy", str(pol), "--pusher-app", "pusher", "--reader-app", "reader", *args], call=f)
+            rc = onboard.main(["h3mul/x", "--policy", str(pol), *args], call=f)
             return rc, f, pol.read_text()
 
     def test_apply_installs_the_apps_and_writes_no_rulesets(self):
         f, out = Fake(private=True), []
-        self.assertTrue(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
+        self.assertTrue(onboard.Onboard(f, True, out.append).one("H3mul/x", "gate"))
         self.assertEqual(f.rulesets, [])
         self.assertEqual([c for c in f.calls if c[0] in ("POST",) or (c[0] == "PUT" and "rulesets" in c[1])], [])
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
@@ -311,7 +276,7 @@ class GateProfile(unittest.TestCase):
 
     def test_a_public_repo_is_refused_and_nothing_is_written(self):
         f, out = Fake(private=False), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x", "gate"))
         self.assertTrue(all(m == "GET" for m, _ in f.calls))
         self.assertTrue(any("public" in m for m in out))
 
@@ -361,14 +326,14 @@ class Reconcile(unittest.TestCase):
 
     def converged(self, **kw):
         f = Fake(**kw)
-        onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x")
+        onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
         f.installed = True
         f.calls.clear()
         return f
 
     def run_one(self, f, apply, profile="standard"):
         out = []
-        o = onboard.Onboard(f, APPS, apply, out.append)
+        o = onboard.Onboard(f, apply, out.append)
         return o, o.one("H3mul/x", profile), out
 
     def writes(self, f):
@@ -428,13 +393,6 @@ class Reconcile(unittest.TestCase):
         self.assertFalse([c for c in f.calls if c[0] == "DELETE"])
         self.assertIn("someone-elses", [r["name"] for r in f.rulesets])
 
-    def test_a_missing_install_is_added_only_for_that_app(self):
-        f = self.converged(selection="selected")
-        o, ok, _ = self.run_one(f, True)
-        self.assertTrue(ok)
-        self.assertEqual(set(o.manual), {"Pusher", "Reader"})  # the fake lists no members: both unknown, both for the operator
-        self.assertEqual([c for c in self.writes(f) if "installations" in c[1]], [])
-
     def test_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             pol = pathlib.Path(d, "deploy", "broker.yaml")
@@ -446,7 +404,7 @@ class Reconcile(unittest.TestCase):
             self.assertFalse([c for c in f.calls if c[0] != "GET"])
             pol.write_text(pol.read_text().replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
             f = Fake(selection="all")
-            onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x")
+            onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
             f.calls.clear()
             self.assertEqual(onboard.main(argv, call=f), 0)  # converged: nothing to change
             self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
@@ -488,7 +446,7 @@ class Critical(unittest.TestCase):
             return inner(method, path, body)
 
         out = []
-        self.assertFalse(onboard.Onboard(call, APPS, True, out.append).one("H3mul/x", "critical"))
+        self.assertFalse(onboard.Onboard(call, True, out.append).one("H3mul/x", "critical"))
         self.assertIn("static-only", out[0])
         self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
 
