@@ -15,7 +15,8 @@ would draft. Exit 0: nothing to change. Exit 3: drift (usable on a schedule). Ex
   1. the rulesets `ta-confinement` and `ta-confinement-tags` (agents: ta/** only; the admin role may bypass, in
      pull-request mode only), updated when they differ, never deleting a ruleset it does not manage (reported),
   2. reads them back and checks the bypass lists (only your token can see them; this is the attestation),
-  3. adds the repo to the Pusher and Reader App installations if missing (only a user token may make that call),
+  3. tells you which repos to add to the Pusher and Reader App installations by hand (a link and the names; no credential we
+     hold can change an installation, ta-v1-scope-reset A16) and waits for you, then records the installs as unverified,
 and for the repos that passed, on a new branch `repo-onboard/...`, commits the policy edit to `deploy/broker.yaml`: the
 repo under `write.push.allow` (exact names: being listed is the attestation, and the commit message records what was
 verified). No policy change, no branch. Merging that pull request is the whole approval; `--pr` opens it.
@@ -324,6 +325,17 @@ def app_install_ids(text: str) -> dict[str, int]:
     return out
 
 
+def manual_steps(manual: dict[str, tuple[int, list[str]]]) -> list[str]:
+    """The operator's part of onboarding: GitHub lets no credential we hold change an installation (A16)."""
+    if not manual:
+        return []
+    out = ["", "Manual step: add the repos to the Apps (GitHub allows no API call for this)",
+           "  Open https://github.com/settings/installations, Configure, Repository access, add:"]
+    for role, (inst, repos) in manual.items():
+        out.append(f"    {role} App (installation {inst}, https://github.com/settings/installations/{inst}): {', '.join(repos)}")
+    return out
+
+
 def gh_token(run: Callable[..., object] = subprocess.run) -> str:
     try:
         r = run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
@@ -441,6 +453,7 @@ class Onboard:
         self.install_ids = install_ids or {}  # role -> installation id, for a login that cannot list installations
         self._inst: list[dict] | None = None
         self._listed = 0  # HTTP status of the installations listing
+        self.manual: dict[str, tuple[int, list[str]]] = {}  # role -> (installation id, repos to add by hand)
         self.upstream: dict[str, str] = {}  # fork -> the repo it was forked from
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
         self.drift: dict[str, list[str]] = {}  # repo -> what differs from the desired state (empty: converged)
@@ -513,7 +526,7 @@ class Onboard:
                              f"github_apps.{role.lower()}.installation_id (the number in the App's Configure page URL)")
                     return False
                 todo.append((role, {"id": self.install_ids[role]}))
-                drift.append(f"{role} App: add the repo to installation {self.install_ids[role]} (cannot be read back with this login; the add is idempotent)")
+                drift.append(f"{role} App: add the repo by hand (installation {self.install_ids[role]}; this login cannot read installs back)")
                 continue
             if inst is None:
                 self.say(f"  FAIL {repo}: the {role} App ({slug or self.install_ids.get(role)}) is not installed on {owner}: install it on GitHub first")
@@ -522,6 +535,8 @@ class Onboard:
                 todo.append((role, inst))
                 drift.append(f"{role} App not installed on the repo")
         self.drift[repo] = drift
+        for role, inst in todo:
+            self.manual.setdefault(role, (inst["id"], []))[1].append(info.get("full_name") or repo)
         if not self.apply:
             self.say(f"  {repo} [{profile}]: " + ("converged" if not drift else "would change:"))
             for d in drift:
@@ -541,18 +556,8 @@ class Onboard:
         if profile != "gate" and (why := confined(back, profile=profile)):
             self.say(f"  FAIL {repo}: rulesets do not read back as confined: {why}")
             return False
-        by_hand = []
-        for role, inst in todo:
-            s, _ = self.call("PUT", f"/user/installations/{inst['id']}/repositories/{info['id']}")
-            if s in (403, 404):  # live (2026-12-07): GitHub refuses this to a gh OAuth login and to an App's own token (spike-install)
-                by_hand.append(role)
-                self.say(f"  todo {repo}: add it to the {role} App by hand: https://github.com/settings/installations/{inst['id']}"
-                         f" (Repository access, add {repo.split('/')[1]}); GitHub refused the API call ({s})")
-            elif s not in (200, 204):
-                self.say(f"  FAIL {repo}: adding it to the {role} App gave {s}")
-                return False
-        apps = (f"{' and '.join(self.apps)} Apps installed" if not by_hand else
-                f"App installs NOT verified, to be added by hand: {', '.join(by_hand)}")
+        apps = (f"{' and '.join(self.apps)} Apps installed" if not todo else
+                f"App installs NOT verified, to be added by hand: {', '.join(r for r, _ in todo)}")
         ids = [int(r["id"]) for r in back if r.get("name") in managed(profile)]
         self.record[repo] = (f"{repo} (id {info['id']}, gate): private, no rulesets written (the git gate enforces ta/**); "
                              f"{apps}" if profile == "gate" else
@@ -765,6 +770,10 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if not good:
         return 1
     drift = [r for r in good if run.drift.get(r)]
+    for line in manual_steps(run.manual):
+        print(line)
+    if a.apply and run.manual and sys.stdin.isatty():
+        input("Press Enter when the repos are added (the policy commit comes next; nothing here can verify it): ")
     pending = None
     try:
         pending = draft(a.policy, good, run.record, me["login"], private=run.private, demote=a.demote) if a.apply else None

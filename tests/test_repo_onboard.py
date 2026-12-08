@@ -195,10 +195,11 @@ class Run(unittest.TestCase):
 
     def test_apply_writes_verifies_and_installs(self):
         f, out = Fake(), []
-        self.assertTrue(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        o = onboard.Onboard(f, APPS, True, out.append)
+        self.assertTrue(o.one("H3mul/x"))
         self.assertEqual({r["name"] for r in f.rulesets}, set(onboard.NAMES))
-        self.assertEqual([c for c in f.calls if c[0] == "PUT"], [("PUT", "/user/installations/1/repositories/7"),
-                                                                 ("PUT", "/user/installations/2/repositories/7")])
+        self.assertEqual(o.manual, {"Pusher": (1, ["H3mul/x"]), "Reader": (2, ["H3mul/x"])})  # the operator adds the repo by hand
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])  # installs are manual (A16)
 
     def test_all_repos_installations_are_not_touched(self):
         f = Fake(selection="all")
@@ -219,25 +220,20 @@ class Run(unittest.TestCase):
         self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
-    def test_a_login_that_cannot_list_installations_adds_by_the_configured_id(self):
+    def test_a_login_that_cannot_list_installations_leaves_the_add_to_the_operator(self):
         f, out = Fake(no_list=True), []
-        ids = {"Pusher": 11, "Reader": 22}
-        self.assertTrue(onboard.Onboard(f, APPS, True, out.append, install_ids=ids).one("H3mul/x"))
-        puts = [c[1] for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")]
-        self.assertEqual(sorted(puts), ["/user/installations/11/repositories/7", "/user/installations/22/repositories/7"])
-
-    def test_a_refused_install_is_left_to_the_operator_and_recorded_as_unverified(self):
-        f, out = Fake(no_list=True, put_status=403), []
         o = onboard.Onboard(f, APPS, True, out.append, install_ids={"Pusher": 11, "Reader": 22})
         self.assertTrue(o.one("H3mul/x"))  # the rulesets and the policy edit still go ahead
-        self.assertTrue(any("https://github.com/settings/installations/11" in line for line in out))
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
+        self.assertEqual(o.manual, {"Pusher": (11, ["H3mul/x"]), "Reader": (22, ["H3mul/x"])})
         self.assertIn("NOT verified", next(iter(o.record.values())))
         self.assertNotIn("Apps installed", " ".join(o.record.values()))
 
-    def test_another_install_error_still_fails_the_repo(self):
-        out = []
-        self.assertFalse(onboard.Onboard(Fake(no_list=True, put_status=500), APPS, True, out.append,
-                                         install_ids={"Pusher": 11, "Reader": 22}).one("H3mul/x"))
+    def test_the_manual_step_names_the_repos_and_the_settings_links(self):
+        text = "\n".join(onboard.manual_steps({"Pusher": (11, ["H3mul/a", "H3mul/b"]), "Reader": (22, ["H3mul/a"])}))
+        for want in ("https://github.com/settings/installations", "installations/11", "installations/22", "H3mul/a, H3mul/b"):
+            self.assertIn(want, text)
+        self.assertEqual(onboard.manual_steps({}), [])  # nothing to add: nothing printed
 
     def test_a_login_that_cannot_list_installations_and_no_id_fails_naming_the_key(self):
         f, out = Fake(no_list=True), []
@@ -310,8 +306,7 @@ class GateProfile(unittest.TestCase):
         self.assertTrue(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
         self.assertEqual(f.rulesets, [])
         self.assertEqual([c for c in f.calls if c[0] in ("POST",) or (c[0] == "PUT" and "rulesets" in c[1])], [])
-        self.assertEqual([c for c in f.calls if c[0] == "PUT"], [("PUT", "/user/installations/1/repositories/7"),
-                                                                 ("PUT", "/user/installations/2/repositories/7")])
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
         self.assertTrue(any("no rulesets are written" in m for m in out))
 
     def test_a_public_repo_is_refused_and_nothing_is_written(self):
@@ -437,7 +432,8 @@ class Reconcile(unittest.TestCase):
         f = self.converged(selection="selected")
         o, ok, _ = self.run_one(f, True)
         self.assertTrue(ok)
-        self.assertEqual(len([c for c in self.writes(f) if c[0] == "PUT"]), 2)  # fake lists no members: both unknown
+        self.assertEqual(set(o.manual), {"Pusher", "Reader"})  # the fake lists no members: both unknown, both for the operator
+        self.assertEqual([c for c in self.writes(f) if "installations" in c[1]], [])
 
     def test_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:

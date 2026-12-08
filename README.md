@@ -13,8 +13,8 @@ workspace and fetcher Cilium policies (ta-v1-scope-reset R-D2).
    the admin-role bypass, if any, is pull-request mode only.
 3. Put the GitHub Apps' public identifiers under `github_apps:` in `deploy/broker.yaml` (client id and slug for the
    Reader and the Pusher; the keys stay in the broker's deployment). Add each App's `installation_id` too (the number in
-   its Configure page URL, `github.com/settings/installations/<id>`): a `gh` login cannot list installations (HTTP 403), so
-   onboarding adds a repo to the installation by that id, without reading it back. This repo is never in the push tier.
+   its Configure page URL, `github.com/settings/installations/<id>`): installing a repo on an App is a manual step
+   (GitHub lets no credential we hold do it, A16), and onboarding prints the link and the repo names for it. This repo is never in the push tier.
 4. Point Flux at it if it still carries the broker policy ConfigMap.
 
 ## Repo onboarding for agent pushes
@@ -33,7 +33,7 @@ Re-running on an onboarded repo re-asserts every condition and repairs drift; wi
 Run from this checkout the tool onboards ta-policy itself in its own policy-remote mode.
 
 `--apply` writes the rulesets that confine agents to `ta/**`, reads them back (including the bypass lists only your
-token can see), adds the repo to the Pusher and Reader installations (only a user token may), and commits the
+token can see), tells you which repos to add to the Pusher and Reader installations by hand (no credential can, A16), and commits the
 `write.push.allow` entry with a record of what it verified. Merging the PR turns pushes on; being listed is also
 what lets the broker accept the bypass lists it cannot read itself. A repo that does not read back as confined
 gets neither the installs nor the entry. The CI lint runs the broker's own loader on the file.
