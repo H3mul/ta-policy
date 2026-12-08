@@ -77,6 +77,18 @@ class Baseline(unittest.TestCase):
         self.break_it(p, lambda b: b.update(required_status_checks={"contexts": ["check"], "checks": []}), ("required checks", "fail"))
         self.break_it(p, lambda b: b.update(required_conversation_resolution={"enabled": False}), ("conversations resolved", "warn"))
 
+    def test_push_critical_repo_must_be_confined_to_the_namespace_in_pr_mode(self):
+        ro = sweep._onboard()
+        t, cfg = good(), {**CFG, "push_critical": True}
+        t[f"/repos/{R}/rulesets?includes_parents=true"] = (200, [{"id": 1}, {"id": 2}])
+        for i, rs in enumerate(ro.rulesets_for(profile="critical"), 1):
+            t[f"/repos/{R}/rulesets/{i}"] = (200, rs)
+        self.assertNotIn(("push confinement", "fail"), bad(run(t, cfg)))
+        for rs in t[f"/repos/{R}/rulesets/1"][1]["bypass_actors"]:
+            rs["bypass_mode"] = "always"
+        self.assertIn(("push confinement", "fail"), bad(run(t, cfg)))
+        self.assertNotIn(("push confinement", "fail"), bad(run(good(), CFG)))  # not a push-tier repo: no check
+
     def test_unprotected_branch_with_no_ruleset_fails_and_a_clean_ruleset_passes(self):
         t = good()
         t[f"/repos/{R}/branches/main/protection"] = (404, {"message": "Branch not protected"})

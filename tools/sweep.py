@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import base64
 import fnmatch
+import importlib.util
 import json
 import os
 import pathlib
@@ -48,6 +49,15 @@ USES = re.compile(r"""^\s*(?:-\s*)?uses:\s*['"]?([^\s'"#]+)""", re.MULTILINE)
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 Getter = Callable[[str], tuple[int, object]]
+
+
+def _onboard():
+    """The onboarding tool's `confined`, so the sweep and the tool judge a critical repo's rulesets by one function (A11)."""
+    spec = importlib.util.spec_from_file_location("repo_onboard", ROOT / "tools" / "repo_onboard.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["repo_onboard"] = mod  # dataclasses looks its module up here
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _admin_pr_bypass(a: dict) -> bool:
@@ -145,9 +155,24 @@ class Sweep:
         self.access(info)
         for name in self.cfg.get("environments", []):
             self.environment(name)
+        if self.cfg.get("push_critical"):
+            self.push_confinement()
         if self.cfg.get("protect_tags"):
             self.tags()
         return self.out
+
+    def push_confinement(self) -> None:
+        """A repo in `write.push.critical` keeps the Pusher inside `ta/**`: judged by the onboarding tool's `confined`."""
+        rs = self.call("push confinement", f"/repos/{self.repo}/rulesets?includes_parents=true")
+        if not isinstance(rs, list):
+            return
+        found = []
+        for x in rs:
+            st, body = self.get(f"/repos/{self.repo}/rulesets/{x.get('id')}")
+            found.append(body if st == 200 and isinstance(body, dict) else x)
+        why = _onboard().confined(found, profile="critical")
+        self.add("push confinement", why is None, why or "",
+                 f"scripts/repo-onboard.sh --critical {self.repo} --apply  (rulesets for the critical push profile)")
 
     def repo_flags(self, info: dict) -> None:
         want = self.cfg.get("visibility")
@@ -432,6 +457,8 @@ def main(argv: list[str], get: Getter | None = None) -> int:
     p.add_argument("--policy", type=pathlib.Path, default=ROOT / "hardening" / "critical.toml")
     p.add_argument("--report", type=pathlib.Path)
     p.add_argument("--json", type=pathlib.Path)
+    p.add_argument("--broker-policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml",
+                   help="the broker policy; repos in its write.push.critical also get the push-confinement check")
     p.add_argument("--fix-commands", action="store_true")
     p.add_argument("--quiet", action="store_true", help="no progress on stderr")
     a = p.parse_args(argv)
@@ -439,6 +466,10 @@ def main(argv: list[str], get: Getter | None = None) -> int:
     default_admin = (data.get("admin") or {}).get("login", "")
     defaults = data.get("defaults") or {}
     cfgs = [{**({"admin": default_admin} if default_admin else {}), **defaults, **c} for c in data.get("repo", [])]
+    if a.broker_policy.exists():
+        pushed = {x.lower() for x in _onboard().read_list(a.broker_policy.read_text(), ("write", "push", "critical")) or []}
+        for c in cfgs:
+            c["push_critical"] = c["name"].lower() in pushed
     if get is None:
         token = resolve_token()
         if not token:
