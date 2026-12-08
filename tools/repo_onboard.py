@@ -503,7 +503,8 @@ class Onboard:
         todo = []  # (role, installation) to add
         for role, slug in self.apps.items():
             inst = next((i for i in self.installations()
-                         if i.get("app_slug") == slug and (i.get("account") or {}).get("login", "").lower() == owner), None)
+                         if (i.get("app_slug") == slug if slug else i.get("id") == self.install_ids.get(role))
+                         and (i.get("account") or {}).get("login", "").lower() == owner), None)
             if inst is None and self._listed != 200:
                 # an OAuth login (gh) cannot list installations (HTTP 403: App tokens only), but may still add a repo to one
                 if not self.install_ids.get(role):
@@ -514,7 +515,7 @@ class Onboard:
                 drift.append(f"{role} App: add the repo to installation {self.install_ids[role]} (cannot be read back with this login; the add is idempotent)")
                 continue
             if inst is None:
-                self.say(f"  FAIL {repo}: the {role} App ({slug}) is not installed on {owner}: install it on GitHub first")
+                self.say(f"  FAIL {repo}: the {role} App ({slug or self.install_ids.get(role)}) is not installed on {owner}: install it on GitHub first")
                 return False
             if inst.get("repository_selection") != "all" and not self._covered(inst, info["id"]):
                 todo.append((role, inst))
@@ -689,8 +690,9 @@ def main(argv: list[str], call: Call | None = None) -> int:
         return 2
     known = app_slugs(text) if text else {}
     apps = {"Pusher": a.pusher_app or known.get("pusher", ""), "Reader": a.reader_app or known.get("reader", "")}
-    if not all(apps.values()):
-        print(f"name both Apps: github_apps.reader.slug and github_apps.pusher.slug in {a.policy.name}, or --pusher-app and --reader-app",
+    ids = app_install_ids(text) if text else {}
+    if not all(apps[r] or ids.get(r) for r in apps):  # an installation id names the App as well as a slug does
+        print(f"name both Apps: github_apps.<reader|pusher>.installation_id (or .slug) in {a.policy.name}, or --pusher-app and --reader-app",
               file=sys.stderr)
         return 2
     if call is None:
@@ -704,7 +706,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
         print(f"gh login rejected by GitHub ({s})", file=sys.stderr)
         return 2
     print(f"{'Applying' if a.apply else 'Dry run'} as {me['login']}:")
-    run = Onboard(call, apps, a.apply, install_ids=app_install_ids(text) if text else {})
+    run = Onboard(call, apps, a.apply, install_ids=ids)
     if a.fork is not None:
         if len(a.repos) != 1 or a.critical:
             print("--fork takes exactly one repo and no --critical", file=sys.stderr)

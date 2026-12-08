@@ -231,6 +231,21 @@ class Run(unittest.TestCase):
         self.assertIn("github_apps.pusher.installation_id", out[-1])
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
+    def test_an_installation_id_names_the_app_when_there_is_no_slug(self):
+        f = Fake()  # listing works: pusher is installation 1, reader 2
+        self.assertTrue(onboard.Onboard(f, {"Pusher": "", "Reader": ""}, True, lambda s: None, install_ids={"Pusher": 1, "Reader": 2}).one("H3mul/x"))
+        out = []
+        self.assertFalse(onboard.Onboard(Fake(), {"Pusher": "", "Reader": "reader"}, True, out.append, install_ids={"Pusher": 99}).one("H3mul/x"))
+        self.assertIn("not installed", out[-1])
+
+    def test_an_id_alone_is_enough_to_start_but_neither_is_not(self):
+        pol = "github_apps:\n  reader: {installation_id: 2}\n  pusher: {slug: p}\n"
+        d = pathlib.Path(tempfile.mkdtemp())
+        (d / "b.yaml").write_text(pol)
+        self.assertEqual(onboard.main(["H3mul/x", "--policy", str(d / "b.yaml")], call=Fake()), 1)  # got past naming the Apps
+        (d / "c.yaml").write_text("github_apps:\n  reader: {slug: r}\n")
+        self.assertEqual(onboard.main(["H3mul/x", "--policy", str(d / "c.yaml")], call=Fake()), 2)  # pusher unnamed
+
     def test_installation_ids_are_read_from_either_policy_layout(self):
         flow = "github_apps:\n  reader: {client_id: \"x\", slug: r, installation_id: 5}\n  pusher: {slug: p, installation_id: 6}\n"
         block = "github_apps:\n  reader:\n    slug: r\n    installation_id: 5\n  pusher:\n    slug: p\n    installation_id: 6\n"
