@@ -32,8 +32,8 @@ Profiles (chosen by flag and by where the repo is):
                without the flag; going back to standard needs `--demote`.
   --gate       the controller's git gate enforces ta/** (ta-git-gate): lists the repo under `write.push.gate`, writes NO
                rulesets and says so. Implied for a private repo; `--gate` also works on any other repo (a public repo
-               then gets no rulesets, so nothing at GitHub stops a push if the gate is bypassed). A repo in another
-               list is refused.
+               then gets no rulesets, and the gate itself refuses a public repo at request time, so it cannot push). A repo
+               in another list is refused.
   A private repo is also listed under `read.standing.allow` (no anonymous read; deny wins).
   policy       the checkout's own repo (equals TG_POLICY_REPO or its `origin`): no flag. Adds the required
                `agent-paths` check ruleset and the entry `write.push.policy` (D22b); `--critical` is an error there.
@@ -458,6 +458,9 @@ class Onboard:
             return False
         repo = info["full_name"].lower()
         self.private[repo] = bool(info.get("private"))
+        if profile == "gate" and not info.get("private"):
+            self.say(f"  warn {repo}: it is public, and the gate refuses a public repo at request time (it serves private repos only): "
+                     "this entry will not push until the repo is private")
         if profile == "auto":  # a private repo goes through the gate, a public one gets rulesets
             profile = "gate" if info.get("private") else "standard"
             if profile == "gate":

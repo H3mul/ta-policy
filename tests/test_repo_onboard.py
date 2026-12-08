@@ -353,6 +353,7 @@ class GateProfile(unittest.TestCase):
         o = onboard.Onboard(f, True, out.append)
         self.assertTrue(o.one("H3mul/x", "gate"))  # --gate works on any repo
         self.assertEqual(o.profile["h3mul/x"], "gate")
+        self.assertTrue(any("gate refuses a public repo" in m for m in out))  # the runtime gate serves private repos only: say so
         self.assertEqual(f.rulesets, [])
         self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])
 
