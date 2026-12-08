@@ -4,8 +4,8 @@
 # The GitHub Apps by their public identifiers (keys stay in the broker's deployment). tools/repo_onboard.py reads the slugs.
 # Until client_id is set here the broker falls back to its TG_GITHUB_APP_*_CLIENT_ID environment.
 github_apps:
-  reader: {client_id: "", slug: ""}
-  pusher: {client_id: "", slug: ""}
+  reader: {client_id: "Iv23lizxAZNTJWiJrCLD", slug: "terracottaarmy-reader"}
+  pusher: {client_id: "Iv23limRCQY2lISA4WbN", slug: "terracottaarmy-agent"}
 read:
   # Standing read is an explicit list: a private repo is only here because a policy PR put it here. Public repos
   # need no entry (git falls back to anonymous HTTPS); anything else is an ad hoc grant, approved on the phone.
