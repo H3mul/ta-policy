@@ -12,13 +12,13 @@ onboard = importlib.util.module_from_spec(spec)
 sys.modules["repo_onboard"] = onboard
 spec.loader.exec_module(onboard)
 
-APPS = {"Pusher": "pusher", "Reader": "reader"}
 
 
 class Fake:
     """GitHub as far as onboarding sees it."""
 
-    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False):
+    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False, no_rulesets=False):
+        self.no_rulesets = no_rulesets  # a private repo on a plan without rulesets: GitHub answers 403
         self.admin, self.selection, self.hide, self.calls, self.rulesets = admin, selection, hide_bypass, [], []
         self.private = private
 
@@ -26,13 +26,10 @@ class Fake:
         self.calls.append((method, path))
         if path == "/user":
             return 200, {"login": "h3mul"}
-        if path.startswith("/user/installations?"):
-            return 200, {"installations": [{"id": i, "app_slug": s, "account": {"login": "h3mul"},
-                                            "repository_selection": self.selection} for i, s in ((1, "pusher"), (2, "reader"))]}
-        if method == "PUT" and path.startswith("/user/installations/"):
-            return 204, {}
         if path.lower() == "/repos/h3mul/x":
             return 200, {"id": 7, "full_name": "H3mul/x", "private": self.private, "permissions": {"admin": self.admin}}
+        if self.no_rulesets and "/rulesets" in path:
+            return 403, {"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}
         if path.endswith("/rulesets?per_page=100&includes_parents=false"):
             return 200, [{"id": r["id"], "name": r["name"]} for r in self.rulesets]
         if method in ("POST", "PUT") and "/rulesets" in path:
@@ -136,7 +133,7 @@ class Forks(unittest.TestCase):
     def test_not_admin_hint_and_no_writes(self):
         f = Fake(admin=False)
         out = []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x"))
         self.assertIn("--fork", out[0])
         self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
 
@@ -158,15 +155,6 @@ class Rulesets(unittest.TestCase):
         self.assertIn("tags", onboard.confined(hidden))
 
 
-class Slugs(unittest.TestCase):
-    def test_read_from_the_policys_apps_block(self):
-        flow = "apps:\n  reader: {client_id: Iv1.r, slug: ta-reader}\n  pusher: {client_id: Iv1.p, slug: 'ta-pusher'}\nread: {}\n"
-        block = "apps:\n  reader:\n    client_id: Iv1.r\n    slug: ta-reader\n  pusher:\n    slug: ta-pusher\n"
-        for text in (flow, block):
-            self.assertEqual(onboard.app_slugs(text), {"reader": "ta-reader", "pusher": "ta-pusher"})
-        self.assertEqual(onboard.app_slugs(POLICY), {})
-
-
 class Edit(unittest.TestCase):
     def test_starts_the_list_under_push_and_keeps_the_rest(self):
         t = onboard.add_to_list(POLICY, "allow", ["h3mul/x"])
@@ -186,24 +174,24 @@ class Edit(unittest.TestCase):
 class Run(unittest.TestCase):
     def test_dry_run_reads_and_changes_nothing(self):
         f, out = Fake(), []
-        self.assertTrue(onboard.Onboard(f, APPS, False, out.append).one("H3mul/x"))
+        self.assertTrue(onboard.Onboard(f, False, out.append).one("H3mul/x"))
         self.assertTrue(all(m == "GET" for m, _ in f.calls))
 
     def test_apply_writes_verifies_and_installs(self):
         f, out = Fake(), []
-        self.assertTrue(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        o = onboard.Onboard(f, True, out.append)
+        self.assertTrue(o.one("H3mul/x"))
         self.assertEqual({r["name"] for r in f.rulesets}, set(onboard.NAMES))
-        self.assertEqual([c for c in f.calls if c[0] == "PUT"], [("PUT", "/user/installations/1/repositories/7"),
-                                                                 ("PUT", "/user/installations/2/repositories/7")])
+        self.assertFalse([c for c in f.calls if "/user/installations" in c[1]])  # installs are manual (A16): no credential can, none is tried
 
     def test_all_repos_installations_are_not_touched(self):
         f = Fake(selection="all")
-        self.assertTrue(onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x"))
+        self.assertTrue(onboard.Onboard(f, True, lambda s: None).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_a_non_admin_is_refused_before_any_write(self):
         f, out = Fake(admin=False), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
     def test_patterns_are_refused_before_any_call(self):
@@ -212,13 +200,76 @@ class Run(unittest.TestCase):
 
     def test_hidden_bypass_lists_mean_no_installs(self):
         f, out = Fake(hide_bypass=True), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
+        self.assertFalse(onboard.Onboard(f, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
 
-    def test_a_missing_app_installation_fails_the_repo(self):
-        out = []
-        self.assertFalse(onboard.Onboard(Fake(), {"Pusher": "nope", "Reader": "reader"}, True, out.append).one("H3mul/x"))
-        self.assertIn("not installed", out[-1])
+    def test_the_manual_step_names_the_repos_and_the_generic_settings_link(self):
+        text = "\n".join(onboard.manual_steps({"Pusher": ["H3mul/a", "H3mul/b"], "Reader": ["H3mul/a"]}))
+        for want in ("https://github.com/settings/installations", "Pusher App: H3mul/a, H3mul/b", "Reader App: H3mul/a"):
+            self.assertIn(want, text)
+        self.assertEqual(onboard.manual_steps({}), [])  # nothing to add: nothing printed
+
+    def test_the_record_says_the_installs_are_not_verified(self):
+        o = onboard.Onboard(Fake(), True, lambda s: None)
+        self.assertTrue(o.one("H3mul/x"))
+        self.assertIn("NOT verified", next(iter(o.record.values())))
+        self.assertNotIn("Apps installed", " ".join(o.record.values()))
+
+    def test_the_manual_step_is_shown_only_for_repos_the_run_puts_in_the_policy(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text(POLICY)
+            argv = ["H3mul/x", "--policy", str(pol)]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(onboard.main(argv, call=Fake()), 3)  # not yet in the policy
+            self.assertIn("https://github.com/settings/installations", out.getvalue())
+            self.assertIn("Pusher App: H3mul/x", out.getvalue())
+            pol.write_text(POLICY.replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
+            f = Fake()
+            onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(onboard.main(argv, call=f), 0)  # already onboarded and converged
+            self.assertNotIn("Manual step", out.getvalue())  # a clean repo gets no prompt
+
+
+class PrivateReads(unittest.TestCase):
+    """A private repo has no anonymous read, so onboarding it also lists it under read.standing.allow."""
+    TEXT = ('read:\n  standing:\n    allow: ["${TA_ADMIN,,}/terracotta-army"]\n    deny: ["h3mul/secret"]\nwrite:\n  push:\n    allow:\n      - h3mul/containers\n')
+
+    def plan(self, repo, profile="standard", private=True, text=None):
+        return onboard.policy_plan(text or self.TEXT, repo, profile, "", False, private)
+
+    def test_a_private_repo_is_added_to_standing_read(self):
+        new, _, notes = self.plan("h3mul/openspec", "gate")
+        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")), ["${TA_ADMIN,,}/terracotta-army", "h3mul/openspec"])
+        self.assertIn("h3mul/openspec -> read.standing.allow (private)", notes)
+
+    def test_a_public_repo_needs_no_read_entry(self):
+        new, _, notes = self.plan("h3mul/containers2", private=False)
+        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")), ["${TA_ADMIN,,}/terracotta-army"])
+        self.assertFalse([n for n in notes if "read.standing" in n])
+
+    def test_already_listed_or_denied_is_left_alone(self):
+        text = self.TEXT.replace('"${TA_ADMIN,,}/terracotta-army"', '"${TA_ADMIN,,}/terracotta-army", "h3mul/openspec"')
+        self.assertFalse([n for n in self.plan("h3mul/openspec", text=text)[2] if "read.standing" in n])
+        new, _, notes = self.plan("h3mul/secret")  # deny wins: never widened by onboarding
+        self.assertNotIn("h3mul/secret", onboard.read_list(new, ("read", "standing", "allow")))
+        self.assertFalse([n for n in notes if "read.standing" in n])
+
+    def test_the_real_policy_shape_is_editable(self):
+        text = (HERE / "deploy" / "broker.yaml").read_text()
+        new, _, notes = onboard.policy_plan(text, "h3mul/some-private", "gate", "", False, True)
+        self.assertIsNotNone(new)
+        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")),
+                         [*onboard.read_list(text, ("read", "standing", "allow")), "h3mul/some-private"])
+        self.assertIn('"${TA_ADMIN,,}/terracotta-army"', new)  # the substitution syntax is not split on its commas
+        self.assertIn("# ta-policy: so the agent can propose changes", new)  # the comment on the list line survives
+        self.assertIn("h3mul/some-private", onboard.read_list(new, ("write", "push", "gate")))
 
 
 class Draft(unittest.TestCase):
@@ -238,6 +289,42 @@ class Draft(unittest.TestCase):
             self.assertIn("- h3mul/x", pol.read_text())
 
 
+    def repo(self, d, text):
+        git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+        git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
+        pol = pathlib.Path(d, "broker.yaml")
+        pol.write_text(text)
+        git("add", "."), git("commit", "-qm", "init")
+        return git, pol
+
+    def test_rerunning_reuses_the_branch_and_does_not_commit_twice(self):
+        with tempfile.TemporaryDirectory() as d:
+            git, pol = self.repo(d, PrivateReads.TEXT)
+            plan = {"h3mul/x": "standard"}
+            first = onboard.draft(pol, plan, {}, "h3mul")
+            git("switch", "-q", "main")  # the operator is back on main; the branch still exists
+            again = onboard.draft(pol, plan, {}, "h3mul")  # used to die: "a branch named ... already exists"
+            self.assertEqual(again, first)
+            self.assertEqual(git("branch", "--show-current").strip(), first)
+            self.assertEqual(git("rev-list", "--count", "main.." + first).strip(), "1")  # still one commit
+            self.assertIn("- h3mul/x", pol.read_text())
+
+    def test_a_reused_branch_gets_only_the_difference_committed_on_top(self):
+        with tempfile.TemporaryDirectory() as d:
+            git, pol = self.repo(d, PrivateReads.TEXT)
+            plan = {"h3mul/x": "standard"}
+            first = onboard.draft(pol, plan, {}, "h3mul", private={"h3mul/x": False})
+            git("switch", "-q", "main")
+            self.assertEqual(onboard.draft(pol, plan, {}, "h3mul", private={"h3mul/x": True}), first)  # now known private
+            self.assertEqual(git("rev-list", "--count", "main.." + first).strip(), "2")
+            self.assertIn("h3mul/x", onboard.read_list(pol.read_text(), ("read", "standing", "allow")))
+
+    def test_nothing_to_change_makes_no_branch(self):
+        with tempfile.TemporaryDirectory() as d:
+            git, pol = self.repo(d, PrivateReads.TEXT)
+            onboard.draft(pol, {"h3mul/containers": "standard"}, {}, "h3mul")  # already listed in TEXT
+            self.assertEqual(git("branch", "--show-current").strip(), "main")
+
 class GateProfile(unittest.TestCase):
     """ta-git-gate 5.5: a private repo with no rulesets: Apps installed, listed under write.push.gate, nothing else written."""
 
@@ -250,23 +337,25 @@ class GateProfile(unittest.TestCase):
             pol.write_text(text)
             git("add", "."), git("commit", "-qm", "init"), git("switch", "-q", "-c", "work")
             f = fake or Fake(private=True)
-            rc = onboard.main(["h3mul/x", "--policy", str(pol), "--pusher-app", "pusher", "--reader-app", "reader", *args], call=f)
+            rc = onboard.main(["h3mul/x", "--policy", str(pol), *args], call=f)
             return rc, f, pol.read_text()
 
     def test_apply_installs_the_apps_and_writes_no_rulesets(self):
         f, out = Fake(private=True), []
-        self.assertTrue(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
+        self.assertTrue(onboard.Onboard(f, True, out.append).one("H3mul/x", "gate"))
         self.assertEqual(f.rulesets, [])
         self.assertEqual([c for c in f.calls if c[0] in ("POST",) or (c[0] == "PUT" and "rulesets" in c[1])], [])
-        self.assertEqual([c for c in f.calls if c[0] == "PUT"], [("PUT", "/user/installations/1/repositories/7"),
-                                                                 ("PUT", "/user/installations/2/repositories/7")])
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
         self.assertTrue(any("no rulesets are written" in m for m in out))
 
-    def test_a_public_repo_is_refused_and_nothing_is_written(self):
+    def test_gate_is_allowed_on_a_public_repo_too_and_still_writes_no_rulesets(self):
         f, out = Fake(private=False), []
-        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
-        self.assertTrue(all(m == "GET" for m, _ in f.calls))
-        self.assertTrue(any("public" in m for m in out))
+        o = onboard.Onboard(f, True, out.append)
+        self.assertTrue(o.one("H3mul/x", "gate"))  # --gate works on any repo
+        self.assertEqual(o.profile["h3mul/x"], "gate")
+        self.assertTrue(any("gate refuses a public repo" in m for m in out))  # the runtime gate serves private repos only: say so
+        self.assertEqual(f.rulesets, [])
+        self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])
 
     def test_the_entry_goes_under_write_push_gate_only(self):
         new, _toml, notes = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
@@ -296,7 +385,8 @@ class GateProfile(unittest.TestCase):
         listed_allow = POLICY.replace("  push:\n", "  push:\n    allow: [h3mul/x]\n")
         self.assertEqual(self.run_main(listed_allow, "--gate", "--apply")[0], 1)
         in_gate = POLICY.replace("  push:\n", "  push:\n    gate: [h3mul/x]\n")
-        self.assertEqual(self.run_main(in_gate, "--apply")[0], 1)       # a gate repo without --gate: told to pass it
+        self.assertEqual(self.run_main(in_gate, "--apply")[0], 0)       # a gate repo is reconciled as gate without the flag
+        self.assertEqual(self.run_main(in_gate, "--standard")[0], 1)    # but not silently moved to standard
         self.assertEqual(self.run_main(in_gate, "--gate", fake=Fake(private=True, selection="all"))[0], 0)  # converged
 
     def test_the_policy_loader_of_the_broker_accepts_what_this_tool_writes(self):
@@ -314,14 +404,14 @@ class Reconcile(unittest.TestCase):
 
     def converged(self, **kw):
         f = Fake(**kw)
-        onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x")
+        onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
         f.installed = True
         f.calls.clear()
         return f
 
     def run_one(self, f, apply, profile="standard"):
         out = []
-        o = onboard.Onboard(f, APPS, apply, out.append)
+        o = onboard.Onboard(f, apply, out.append)
         return o, o.one("H3mul/x", profile), out
 
     def writes(self, f):
@@ -344,10 +434,18 @@ class Reconcile(unittest.TestCase):
 
     def test_a_bypass_flipped_to_always_is_repaired(self):
         f = self.converged(selection="all")
-        f.rulesets[1]["bypass_actors"][0]["bypass_mode"] = "always"
+        branch = next(r for r in f.rulesets if r["target"] == "branch")
+        branch["bypass_actors"][0]["bypass_mode"] = "always"
         o, ok, _ = self.run_one(f, True)
         self.assertTrue(ok and o.drift["h3mul/x"])
-        self.assertEqual(f.rulesets[1]["bypass_actors"][0]["bypass_mode"], "pull_request")
+        branch = next(r for r in f.rulesets if r["target"] == "branch")  # the fake re-adds a written ruleset
+        self.assertEqual(branch["bypass_actors"][0]["bypass_mode"], "pull_request")
+
+    def test_the_tag_ruleset_carries_always_because_github_refuses_pull_request_mode_on_tags(self):
+        modes = {r["target"]: {a["bypass_mode"] for a in r["bypass_actors"]} for r in onboard.rulesets_for()}
+        self.assertEqual(modes, {"branch": {"pull_request"}, "tag": {"always"}})  # live 422: "bypass mode must not be 'PULL_REQUEST' for tag rulesets"
+        for profile in ("standard", "critical", "policy"):
+            self.assertIsNone(onboard.confined(onboard.rulesets_for(profile=profile), profile=profile))
 
     def test_a_removed_ruleset_is_recreated(self):
         f = self.converged(selection="all")
@@ -373,12 +471,6 @@ class Reconcile(unittest.TestCase):
         self.assertFalse([c for c in f.calls if c[0] == "DELETE"])
         self.assertIn("someone-elses", [r["name"] for r in f.rulesets])
 
-    def test_a_missing_install_is_added_only_for_that_app(self):
-        f = self.converged(selection="selected")
-        o, ok, _ = self.run_one(f, True)
-        self.assertTrue(ok)
-        self.assertEqual(len([c for c in self.writes(f) if c[0] == "PUT"]), 2)  # fake lists no members: both unknown
-
     def test_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
             pol = pathlib.Path(d, "deploy", "broker.yaml")
@@ -390,10 +482,65 @@ class Reconcile(unittest.TestCase):
             self.assertFalse([c for c in f.calls if c[0] != "GET"])
             pol.write_text(pol.read_text().replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
             f = Fake(selection="all")
-            onboard.Onboard(f, APPS, True, lambda s: None).one("H3mul/x")
+            onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
             f.calls.clear()
             self.assertEqual(onboard.main(argv, call=f), 0)  # converged: nothing to change
             self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+
+
+class PrivateFallback(unittest.TestCase):
+    """A private repo on a plan without rulesets (403) is onboarded under the gate profile without being told to."""
+
+    def run_main(self, fake, *args):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+            git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text(PrivateReads.TEXT)
+            git("add", "."), git("commit", "-qm", "init")
+            rc = onboard.main(["h3mul/x", "--policy", str(pol), *args], call=fake)
+            return rc, pol.read_text()
+
+    def test_no_flag_needed_the_gate_and_standing_read_are_chosen(self):
+        f = Fake(private=True, no_rulesets=True)
+        rc, text = self.run_main(f, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")))
+        self.assertIn("h3mul/x", onboard.read_list(text, ("read", "standing", "allow")))
+        self.assertNotIn("h3mul/x", [x.lower() for x in onboard.read_list(text, ("write", "push", "allow"))])
+        self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])  # no ruleset write was attempted
+
+    def test_a_private_repo_takes_the_gate_even_if_it_could_hold_rulesets(self):
+        f = Fake(private=True)  # rulesets work here, the gate is still the default for a private repo
+        rc, text = self.run_main(f, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")))
+        self.assertFalse(f.rulesets)
+
+    def test_standard_asks_for_rulesets_on_a_private_repo(self):
+        rc, text = self.run_main(Fake(private=True), "--apply", "--standard")
+        self.assertEqual(rc, 0)
+        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "allow")))
+        self.assertNotIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")) or [])
+
+    def test_standard_on_a_private_repo_without_rulesets_fails_with_a_hint(self):
+        out = []
+        self.assertFalse(onboard.Onboard(Fake(private=True, no_rulesets=True), True, out.append).one("H3mul/x", "standard"))
+        self.assertIn("gate profile", out[-1])
+        self.assertEqual(self.run_main(Fake(private=True), "--standard", "--gate")[0], 2)  # alternatives
+
+    def test_a_public_repo_is_never_demoted_to_the_gate(self):
+        out = []
+        o = onboard.Onboard(Fake(no_rulesets=True), False, out.append)
+        self.assertTrue(o.one("H3mul/x", "auto"))  # public: standard by default
+        self.assertEqual(o.profile["h3mul/x"], "standard")
+        self.assertFalse(any("gate profile" in line for line in out))
+
+    def test_critical_without_rulesets_is_refused(self):
+        out = []
+        self.assertFalse(onboard.Onboard(Fake(private=True, no_rulesets=True), True, out.append).one("H3mul/x", "critical"))
+        self.assertIn("needs rulesets", out[-1])
 
 
 class Critical(unittest.TestCase):
@@ -432,7 +579,7 @@ class Critical(unittest.TestCase):
             return inner(method, path, body)
 
         out = []
-        self.assertFalse(onboard.Onboard(call, APPS, True, out.append).one("H3mul/x", "critical"))
+        self.assertFalse(onboard.Onboard(call, True, out.append).one("H3mul/x", "critical"))
         self.assertIn("static-only", out[0])
         self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
 

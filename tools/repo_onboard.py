@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repo-onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
 
-    repo_onboard.py OWNER/REPO... [--apply] [--pr] [--critical|--gate] [--demote] [--pusher-app SLUG --reader-app SLUG]
+    repo_onboard.py OWNER/REPO... [--apply] [--pr] [--critical|--gate] [--demote]
                                   [--policy deploy/broker.yaml]
     repo_onboard.py --all [--apply] [--pr]                         reconcile every repo the policy lists
     repo_onboard.py UPSTREAM/REPO --fork [ORG | ORG/NAME] [--apply] [--pr]   (you do not admin the repo: fork it first)
@@ -15,22 +15,26 @@ would draft. Exit 0: nothing to change. Exit 3: drift (usable on a schedule). Ex
   1. the rulesets `ta-confinement` and `ta-confinement-tags` (agents: ta/** only; the admin role may bypass, in
      pull-request mode only), updated when they differ, never deleting a ruleset it does not manage (reported),
   2. reads them back and checks the bypass lists (only your token can see them; this is the attestation),
-  3. adds the repo to the Pusher and Reader App installations if missing (only a user token may make that call),
+  3. for a repo new to the policy, tells you which repos to add to the Pusher and Reader Apps by hand (the settings link and
+     the names; no credential we hold can change an installation, ta-v1-scope-reset A16), then records the installs as unverified,
 and for the repos that passed, on a new branch `repo-onboard/...`, commits the policy edit to `deploy/broker.yaml`: the
 repo under `write.push.allow` (exact names: being listed is the attestation, and the commit message records what was
 verified). No policy change, no branch. Merging that pull request is the whole approval; `--pr` opens it.
 
 Profiles (chosen by flag and by where the repo is):
-  standard     the default; `write.push.allow`.
+  (default)    chosen by visibility: a private repo takes the gate profile, a public repo the standard one.
+  standard     rulesets and the Pusher token in the workspace; `write.push.allow`. The default for a public repo;
+               `--standard` asks for it on a private repo (needs a plan with rulesets).
   --critical   a repo whose compromise widens an agent's reach (D20): admin bypass in pull-request mode is required,
                its CI must be static-only (offending workflows are listed, never edited), the policy remote is
                refused, and the entry is `write.push.critical`. The same PR adds it to the critical set (`critical:` in
                broker.yaml and a `[[repo]]` block in hardening/critical.toml). A repo already critical is refused
                without the flag; going back to standard needs `--demote`.
-  --gate       a private repo on a plan without rulesets (ta-git-gate): installs the Apps, lists it under
-               `write.push.gate`, writes NO rulesets and says so. A public repo is refused (it takes the standard
-               profile, which is stronger); a repo in another list is refused. The controller's git gate then enforces
-               ta/** for it; nothing at GitHub does, which is why only private repos without rulesets use it.
+  --gate       the controller's git gate enforces ta/** (ta-git-gate): lists the repo under `write.push.gate`, writes NO
+               rulesets and says so. Implied for a private repo; `--gate` also works on any other repo (a public repo
+               then gets no rulesets, and the gate itself refuses a public repo at request time, so it cannot push). A repo
+               in another list is refused.
+  A private repo is also listed under `read.standing.allow` (no anonymous read; deny wins).
   policy       the checkout's own repo (equals TG_POLICY_REPO or its `origin`): no flag. Adds the required
                `agent-paths` check ruleset and the entry `write.push.policy` (D22b); `--critical` is an error there.
 A repo you do not administer is refused with a hint: `--fork` creates (or adopts) your fork of it with your own token
@@ -79,7 +83,8 @@ def rulesets_for(ns: str = NS, profile: str = "standard") -> list[dict]:
         {"name": NAMES[0], "target": "branch", "enforcement": "active", "bypass_actors": bypass,
          "conditions": {"ref_name": {"include": ["~ALL"], "exclude": [f"refs/heads/{ns}"]}},
          "rules": [{"type": t} for t in sorted(BRANCH_RULES)]},
-        {"name": NAMES[1], "target": "tag", "enforcement": "active", "bypass_actors": bypass,
+        # GitHub refuses pull-request mode on a tag ruleset (422: there are no PRs for tags), so tags carry `always`
+        {"name": NAMES[1], "target": "tag", "enforcement": "active", "bypass_actors": [{**bypass[0], "bypass_mode": "always"}],
          "conditions": {"ref_name": {"include": ["~ALL"], "exclude": []}},
          "rules": [{"type": t} for t in sorted(TAG_RULES)]},
     ]
@@ -140,7 +145,7 @@ def confined(found: list[dict], ns: str = NS, profile: str = "standard") -> str 
                     and set(ref.get("exclude") or []) <= excluded and needed <= types
                     and isinstance(actors, list)
                     and all(a.get("actor_type") == "RepositoryRole" and a.get("actor_id") == ADMIN_ROLE
-                            and (profile == "standard" or a.get("bypass_mode") == "pull_request") for a in actors)):
+                            and (profile == "standard" or target == "tag" or a.get("bypass_mode") == "pull_request") for a in actors)):
                 ok = True
         if not ok:
             return f"no active ruleset locks {what} outside {ns} with only the admin role bypassing" + (
@@ -190,7 +195,9 @@ def _items(lines: list[str], loc: tuple[int, int, int]) -> tuple[list[str], int,
     i, ind, end = loc
     rest = lines[i].split(":", 1)[1].split("#")[0].strip()
     if rest.startswith("["):
-        return [_clean(x) for x in rest.strip("[]").split(",") if x.strip()], i + 1, True
+        # split on commas outside quotes: an item such as "${TA_ADMIN,,}/repo" has commas of its own
+        parts = re.findall(r"""\s*("[^"]*"|'[^']*'|[^,]+)\s*(?:,|$)""", rest.strip("[]"))
+        return [_clean(x) for x in parts if x.strip()], i + 1, True
     j, out = i + 1, []
     while j < end and (not _code(lines[j]) or re.match(r"\s*-\s", lines[j])):
         if _code(lines[j]):
@@ -233,7 +240,8 @@ def edit_list(text: str, path: tuple[str, ...], add: list[str] = (), remove: lis
     new = [a for a in add if a.lower() not in {x.lower() for x in keep}]
     pad = " " * ind
     if flow:
-        lines[i] = f"{pad}{path[-1]}: [" + ", ".join(f'"{x}"' for x in [*keep, *new]) + "]"
+        tail = re.search(r"\]\s*(#.*)$", lines[i])  # a trailing comment survives the rewrite
+        lines[i] = f"{pad}{path[-1]}: [" + ", ".join(f'"{x}"' for x in [*keep, *new]) + "]" + (f" {tail.group(1)}" if tail else "")
         return "\n".join(lines)
     body = [ln for ln in lines[i + 1:stop] if not (_code(ln) and _clean(ln.lstrip()[1:]).lower() in rm)]
     while body and not body[-1].strip():
@@ -301,14 +309,22 @@ def placement(text: str, repo: str) -> set[str]:
     return out
 
 
-def app_slugs(text: str) -> dict[str, str]:
-    """`apps.<role>.slug` from the policy file's flow or block layout (no YAML library here); {} if absent."""
-    out = {}
-    for role in ("reader", "pusher"):
-        m = (re.search(rf"^\s+{role}:\s*\{{[^}}\n]*\bslug:\s*['\"]?([\w-]+)", text, re.M)
-             or re.search(rf"^\s+{role}:\s*\n(?:\s+\w+:.*\n)*?\s+slug:\s*['\"]?([\w-]+)", text, re.M))
-        if m:
-            out[role] = m.group(1)
+ROLES = ("Pusher", "Reader")  # the Apps a repo is added to by hand
+
+
+def by_hand(run: "Onboard", repos: list[str]) -> dict[str, list[str]]:
+    """What the operator adds to each App: the repos this run changes (a clean repo needs no prompt)."""
+    names = sorted({run.names.get(r.lower(), r) for r in repos})
+    return {role: names for role in ROLES} if names else {}
+
+
+def manual_steps(manual: dict[str, list[str]]) -> list[str]:
+    """The operator's part of onboarding: GitHub lets no credential we hold change an installation (A16)."""
+    if not manual:
+        return []
+    out = ["", "Manual step: add the repos to the Apps (GitHub allows no API call for this)",
+           "  Open https://github.com/settings/installations, Configure the App, Repository access, add:"]
+    out += [f"    {role} App: {', '.join(repos)}" for role, repos in manual.items()]
     return out
 
 
@@ -423,35 +439,15 @@ def ci_findings(call: Call, repo: str, static: list[str] = ()) -> list[str]:
 
 
 class Onboard:
-    def __init__(self, call: Call, apps: dict[str, str], apply: bool, say: Callable[[str], None] = print):
-        self.call, self.apps, self.apply, self.say = call, apps, apply, say
-        self._inst: list[dict] | None = None
+    def __init__(self, call: Call, apply: bool, say: Callable[[str], None] = print):
+        self.call, self.apply, self.say = call, apply, say
+        self.profile: dict[str, str] = {}  # repo -> the profile it was onboarded under (a private repo without rulesets falls back to gate)
+        self.names: dict[str, str] = {}  # repo -> its name as GitHub spells it, for the manual install step
         self.upstream: dict[str, str] = {}  # fork -> the repo it was forked from
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
         self.drift: dict[str, list[str]] = {}  # repo -> what differs from the desired state (empty: converged)
         self.private: dict[str, bool] = {}
         self.static: dict[str, list[str]] = {}  # critical repo -> workflows the policy lists as static
-
-    def installations(self) -> list[dict]:
-        if self._inst is None:
-            s, d = self.call("GET", "/user/installations?per_page=100")
-            self._inst = d.get("installations", []) if s == 200 and isinstance(d, dict) else []
-        return self._inst
-
-    def _covered(self, inst: dict, repo_id: int) -> bool:
-        """Is the repo in the installation? Unknown counts as no: adding is idempotent."""
-        page = 1
-        while page <= 20:
-            s, d = self.call("GET", f"/user/installations/{inst['id']}/repositories?per_page=100&page={page}")
-            if s != 200 or not isinstance(d, dict):
-                return False
-            got = d.get("repositories") or []
-            if any(r.get("id") == repo_id for r in got):
-                return True
-            if len(got) < 100:
-                return False
-            page += 1
-        return False
 
     def one(self, repo: str, profile: str = "standard") -> bool:
         """True if the repo is (or, in a dry run, would be) fit for the policy edit. `self.drift[repo]` says what differs."""
@@ -463,14 +459,21 @@ class Onboard:
         repo = info["full_name"].lower()
         self.private[repo] = bool(info.get("private"))
         if profile == "gate" and not info.get("private"):
-            self.say(f"  FAIL {repo}: it is public. The gate serves private repos only; a public repo takes the standard "
-                     "profile (rulesets), which is stronger: run without --gate")
-            return False
+            self.say(f"  warn {repo}: it is public, and the gate refuses a public repo at request time (it serves private repos only): "
+                     "this entry will not push until the repo is private")
+        if profile == "auto":  # a private repo goes through the gate, a public one gets rulesets
+            profile = "gate" if info.get("private") else "standard"
+            if profile == "gate":
+                self.say(f"  note {repo}: private repo: using the gate profile (--standard asks for rulesets instead)")
         if profile == "critical" and (bad := ci_findings(self.call, repo, self.static.get(repo.lower(), []))):
             for b in bad:
                 self.say(f"  FAIL {repo}: critical CI must be static-only: {b}")
             return False
         s, listed = self.call("GET", f"/repos/{repo}/rulesets?per_page=100&includes_parents=false")
+        if info.get("private") and s == 403 and profile == "critical":
+            self.say(f"  FAIL {repo}: a critical repo needs rulesets and GitHub refuses them here (private repo on a plan without rulesets, 403)")
+            return False
+        self.profile[repo] = profile
         listed = listed if s == 200 and isinstance(listed, list) else []
         have = {r["name"]: r["id"] for r in listed}
         full = {n: d for n, i in have.items()
@@ -478,24 +481,14 @@ class Onboard:
         want = rulesets_for(profile=profile)
         drift = [d for w in want for d in ruleset_diff(w, full.get(w["name"]))]
         if profile == "gate":
-            self.say(f"  note {repo}: no rulesets are written: GitHub cannot hold them here, the git gate enforces ta/** "
-                     "(write.push.gate). Nothing at GitHub stops a push if the gate is bypassed.")
+            self.say(f"  note {repo}: no rulesets are written (gate profile): the git gate enforces ta/** (write.push.gate). "
+                     "Nothing at GitHub stops a push if the gate is bypassed.")
         if foreign := sorted(set(have) - set(managed(profile))):
             self.say(f"  note {repo}: rulesets not managed here, left alone: {', '.join(foreign)}")
         if profile != "policy" and PATHS_NAME in have:
             self.say(f"  note {repo}: ruleset {PATHS_NAME} is for the policy remote only; left alone")
-        owner = repo.split("/")[0]
-        todo = []  # (role, installation) to add
-        for role, slug in self.apps.items():
-            inst = next((i for i in self.installations()
-                         if i.get("app_slug") == slug and (i.get("account") or {}).get("login", "").lower() == owner), None)
-            if inst is None:
-                self.say(f"  FAIL {repo}: the {role} App ({slug}) is not installed on {owner}: install it on GitHub first")
-                return False
-            if inst.get("repository_selection") != "all" and not self._covered(inst, info["id"]):
-                todo.append((role, inst))
-                drift.append(f"{role} App not installed on the repo")
         self.drift[repo] = drift
+        self.names[repo] = info.get("full_name") or repo
         if not self.apply:
             self.say(f"  {repo} [{profile}]: " + ("converged" if not drift else "would change:"))
             for d in drift:
@@ -507,7 +500,8 @@ class Onboard:
             rid = have.get(body["name"])
             s, _ = self.call("PUT" if rid else "POST", f"/repos/{repo}/rulesets" + (f"/{rid}" if rid else ""), body)
             if s not in (200, 201):
-                self.say(f"  FAIL {repo}: writing ruleset {body['name']} gave {s}")
+                self.say(f"  FAIL {repo}: writing ruleset {body['name']} gave {s}"
+                         + (" (a private repo on a plan without rulesets: use the gate profile, the default for private repos)" if s == 403 and info.get("private") else ""))
                 return False
         s, listed = self.call("GET", f"/repos/{repo}/rulesets?per_page=100&includes_parents=false")
         back = [self.call("GET", f"/repos/{repo}/rulesets/{int(r['id'])}")[1] for r in listed] if s == 200 else []
@@ -515,22 +509,19 @@ class Onboard:
         if profile != "gate" and (why := confined(back, profile=profile)):
             self.say(f"  FAIL {repo}: rulesets do not read back as confined: {why}")
             return False
-        for role, inst in todo:
-            s, _ = self.call("PUT", f"/user/installations/{inst['id']}/repositories/{info['id']}")
-            if s not in (200, 204):
-                self.say(f"  FAIL {repo}: adding it to the {role} App gave {s}")
-                return False
+        apps = f"App installs NOT verified, to be added by hand: {', '.join(ROLES)}"
         ids = [int(r["id"]) for r in back if r.get("name") in managed(profile)]
         self.record[repo] = (f"{repo} (id {info['id']}, gate): private, no rulesets written (the git gate enforces ta/**); "
-                             f"{' and '.join(self.apps)} Apps installed" if profile == "gate" else
+                             f"{apps}" if profile == "gate" else
                              f"{repo} (id {info['id']}, {profile}): rulesets {ids} read back as confined "
-                             f"(ta/** only, admin role the only bypass, pull-request mode); {' and '.join(self.apps)} Apps installed"
+                             f"(ta/** only, admin role the only bypass, pull-request mode); {apps}"
                              + (f"; fork of {self.upstream[repo]}" if repo in self.upstream else ""))
         self.say(f"  ok   {repo} [{profile}]: " + ("already converged" if not drift else "repaired: " + "; ".join(drift)))
         return True
 
 
-def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool = False) -> tuple[str | None, str | None, list[str]]:
+def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool = False,
+                private: bool = False) -> tuple[str | None, str | None, list[str]]:
     """(new broker.yaml text, new critical.toml text, what changes) for one repo under its profile. A None text means
     "not editable here: make the change by hand"; the third item says what."""
     r, notes = repo.lower(), []
@@ -563,30 +554,48 @@ def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool 
             new = edit_list(new, ("write", "push", "critical"), remove=[r]) if new is not None else None
             new = edit_list(new, ("critical",), remove=[r]) if new is not None else None
             notes.append(f"{r} demoted: removed from write.push.critical and critical (remove its hardening/critical.toml block by hand)")
+    if private and new is not None and (have := read_list(new, ("read", "standing", "allow"))) is not None \
+            and r not in {x.lower() for x in have} and r not in {x.lower() for x in read_list(new, ("read", "standing", "deny")) or []}:
+        # a private repo has no anonymous read: the agent can only read it if the policy lists it (public repos need no entry)
+        new = edit_list(new, ("read", "standing", "allow"), add=[r])
+        notes.append(f"{r} -> read.standing.allow (private)")
     return new, newtoml, notes
 
 
 def draft(policy: pathlib.Path, plan: dict[str, str], record: dict[str, str] | None = None, login: str = "",
           run: Callable[..., object] = subprocess.run, private: dict[str, bool] | None = None,
           demote: bool = False) -> str | None:
-    """Edit the policy (and critical.toml) on a new branch and commit it; the branch name, or None if nothing changes."""
-    text, toml = policy.read_text(), ""
+    """Edit the policy (and critical.toml) on a branch and commit it; the branch name, or None if nothing changes.
+    Re-running is safe: a branch of the same name is switched to and reused (its edit is kept, only a difference is committed)."""
     tpath = policy.parent.parent / "hardening" / "critical.toml"
-    toml = tpath.read_text() if tpath.exists() else ""
-    new, newtoml, notes = text, toml, []
-    for repo, profile in plan.items():
-        if profile == "critical" and tpath.exists() and not toml_has(newtoml, repo):
-            newtoml = toml_add(newtoml, repo, (private or {}).get(repo, False))
-        edited, _, n = policy_plan(new, repo, profile, newtoml, demote)
-        if edited is None:
-            raise SystemExit(f"cannot edit {policy} safely for {repo}: make these changes by hand: " + "; ".join(n or [repo]))
-        new, notes = edited, notes + [x for x in n if "hardening/critical.toml" not in x or not tpath.exists()]
+    cwd = str(policy.parent)
+
+    def edit() -> tuple[str, str, str, str, list[str]]:
+        text = policy.read_text()
+        toml = tpath.read_text() if tpath.exists() else ""
+        new, newtoml, notes = text, toml, []
+        for repo, profile in plan.items():
+            if profile == "critical" and tpath.exists() and not toml_has(newtoml, repo):
+                newtoml = toml_add(newtoml, repo, (private or {}).get(repo, False))
+            edited, _, n = policy_plan(new, repo, profile, newtoml, demote, (private or {}).get(repo, False))
+            if edited is None:
+                raise SystemExit(f"cannot edit {policy} safely for {repo}: make these changes by hand: " + "; ".join(n or [repo]))
+            new, notes = edited, notes + [x for x in n if "hardening/critical.toml" not in x or not tpath.exists()]
+        return text, toml, new, newtoml, notes
+
+    text, toml, new, newtoml, notes = edit()
     if new == text and newtoml == toml:
         return None
     repos = list(plan)
     branch = "repo-onboard/" + re.sub(r"[^a-z0-9]+", "-", "-".join(repos).lower())[:40].strip("-")
-    cwd = str(policy.parent)
-    run(["git", "switch", "-c", branch], cwd=cwd, check=True)
+    exists = getattr(run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=cwd,
+                         capture_output=True, text=True, check=False), "returncode", 1) == 0
+    run(["git", "switch", branch] if exists else ["git", "switch", "-c", branch], cwd=cwd, check=True)
+    if exists:  # reuse: the branch may already hold this edit
+        text, toml, new, newtoml, notes = edit()
+        if new == text and newtoml == toml:
+            print(f"Branch {branch} already holds this policy edit: reusing it.")
+            return branch
     files = [str(policy)]
     policy.write_text(new)
     if newtoml != toml:
@@ -631,22 +640,22 @@ def main(argv: list[str], call: Call | None = None) -> int:
                    help="onboard your fork of the one repo given (created or adopted; org and name optional)")
     p.add_argument("--critical", action="store_true", help="the critical profile (D20, A11)")
     p.add_argument("--gate", action="store_true",
-                   help="a private repo on a plan without rulesets: install the Apps and list it under write.push.gate; "
-                        "no rulesets are written, the controller's git gate enforces ta/** (ta-git-gate)")
+                   help="list it under write.push.gate; no rulesets are written, the controller's git gate enforces ta/** "
+                        "(ta-git-gate). Implied for a private repo; allowed on any repo")
+    p.add_argument("--standard", action="store_true",
+                   help="rulesets and the token in the workspace, even for a private repo (needs a plan with rulesets)")
     p.add_argument("--demote", action="store_true", help="allow a critical repo to go back to the standard profile")
     p.add_argument("--all", action="store_true", help="reconcile every repo the policy lists (at most 20)")
     p.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
     p.add_argument("--pr", action="store_true", help="with --apply: push the branch and open the pull request")
     p.add_argument("--policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml")
-    p.add_argument("--pusher-app", help="the Pusher App's slug (default: apps.pusher.slug, or github_apps, in the policy)")
-    p.add_argument("--reader-app", help="the Reader App's slug (default: apps.reader.slug, or github_apps, in the policy)")
     a = p.parse_args(argv)
     text = a.policy.read_text() if a.policy.exists() else ""
     tpath = a.policy.parent.parent / "hardening" / "critical.toml"
     toml = tpath.read_text() if tpath.exists() else ""
     if a.all:
-        if a.repos or a.fork is not None or a.critical or a.gate:
-            print("--all takes no repos, --fork, --critical or --gate", file=sys.stderr)
+        if a.repos or a.fork is not None or a.critical or a.gate or a.standard:
+            print("--all takes no repos, --fork, --critical, --gate or --standard", file=sys.stderr)
             return 2
         a.repos = list(listed(text))
         if not a.repos:
@@ -657,17 +666,14 @@ def main(argv: list[str], call: Call | None = None) -> int:
             return 2
     elif not a.repos:
         p.error("name a repo (OWNER/REPO) or use --all")
-    if a.gate and (a.critical or a.demote or a.fork is not None):
-        print("--gate takes no --critical, --demote or --fork", file=sys.stderr)
+    if a.gate and (a.critical or a.demote or a.fork is not None or a.standard):
+        print("--gate takes no --critical, --standard, --demote or --fork", file=sys.stderr)
+        return 2
+    if a.standard and a.critical:
+        print("--standard and --critical are alternatives", file=sys.stderr)
         return 2
     if bad := [r for r in a.repos if not re.fullmatch(r"[\w.-]+/[\w.-]+", r)]:
         print(f"exact OWNER/REPO names only (no patterns): {bad[0]}", file=sys.stderr)
-        return 2
-    known = app_slugs(text) if text else {}
-    apps = {"Pusher": a.pusher_app or known.get("pusher", ""), "Reader": a.reader_app or known.get("reader", "")}
-    if not all(apps.values()):
-        print(f"name both Apps: github_apps.reader.slug and github_apps.pusher.slug in {a.policy.name}, or --pusher-app and --reader-app",
-              file=sys.stderr)
         return 2
     if call is None:
         token = gh_token()
@@ -680,7 +686,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
         print(f"gh login rejected by GitHub ({s})", file=sys.stderr)
         return 2
     print(f"{'Applying' if a.apply else 'Dry run'} as {me['login']}:")
-    run = Onboard(call, apps, a.apply)
+    run = Onboard(call, a.apply)
     if a.fork is not None:
         if len(a.repos) != 1 or a.critical:
             print("--fork takes exactly one repo and no --critical", file=sys.stderr)
@@ -715,8 +721,10 @@ def main(argv: list[str], call: Call | None = None) -> int:
         elif a.all:
             plan[r] = kinds[r]
         elif kinds.get(r) == "gate":
-            print(f"  FAIL {r}: it is a gate repo: re-run with --gate to reconcile it", file=sys.stderr)
-            return 1
+            if a.standard:
+                print(f"  FAIL {r}: it is a gate repo: remove it from write.push.gate before onboarding it as standard", file=sys.stderr)
+                return 1
+            plan[r] = "gate"  # already gate-served: reconcile it as that
         elif kinds.get(r) == "critical" or r in crit_set or toml_has(toml, r):
             if a.demote:
                 plan[r] = "standard"
@@ -725,12 +733,13 @@ def main(argv: list[str], call: Call | None = None) -> int:
                       file=sys.stderr)
                 return 1
         else:
-            plan[r] = "standard"
+            plan[r] = "standard" if a.standard or kinds.get(r) == "standard" else "auto"  # auto: by visibility, once the repo is read
     run.static = {r: static_names(text, r) for r in plan}
-    good = {r: pf for r, pf in plan.items() if run.one(r, pf)}
+    good = {r: run.profile.get(r.lower(), pf) for r, pf in plan.items() if run.one(r, pf)}
     if not good:
         return 1
     drift = [r for r in good if run.drift.get(r)]
+    newly = [r for r, pf in good.items() if policy_plan(text, r, pf, toml, a.demote, run.private.get(r, False))[2]]  # repos this run puts in the policy: the new ones need installs
     pending = None
     try:
         pending = draft(a.policy, good, run.record, me["login"], private=run.private, demote=a.demote) if a.apply else None
@@ -740,7 +749,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
     if not a.apply:
         new_text = text
         for r, pf in good.items():
-            edited, _, n = policy_plan(new_text, r, pf, toml, a.demote)
+            edited, _, n = policy_plan(new_text, r, pf, toml, a.demote, run.private.get(r, False))
             if n:
                 drift.append(r)
                 print(f"  policy: {'; '.join(n)}")
@@ -749,12 +758,18 @@ def main(argv: list[str], call: Call | None = None) -> int:
         if not drift:
             print("Nothing to change.")
         else:
+            for line in manual_steps(by_hand(run, newly)):
+                print(line)
             print("Re-run with --apply to make these changes and draft the policy commit.")
         return 1 if failed else (3 if drift else 0)
     if pending is None:
         print("The policy already lists these repos in the right place: no commit.")
     else:
-        print(f"Committed on branch {pending}: {', '.join(good)}.")
+        print(f"Policy edit on branch {pending}: {', '.join(good)}.")
+        steps = manual_steps(by_hand(run, newly))
+        print(*steps, sep="\n")
+        if steps and sys.stdin.isatty():
+            input("Press Enter once the repos are added (nothing here can verify it): ")
         if a.pr:
             subprocess.run(["git", "push", "-u", "origin", pending], cwd=a.policy.parent, check=True)
             subprocess.run(["gh", "pr", "create", "--fill"], cwd=a.policy.parent, check=True)
