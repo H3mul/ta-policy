@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 # Spike (ta-v1-scope-reset onboarding): outcome decides whether the broker can install the Pusher itself. Delete or promote after.
 # Spike: can a GitHub App add a repo to its OWN installation with an installation access token?
-# usage: PEM=/path/to/pusher.pem ./spike-install.sh
+# usage (from the ta-policy root): tools/spike-install.sh   (reads ./.env)
 # Prints statuses and repo names only. Never prints the JWT or the installation token.
 set -euo pipefail
 OUT=$(mktemp); trap 'rm -f "$OUT"' EXIT
 
+[ -f .env ] && { set -a; . ./.env; set +a; }   # may set PUSHER_PEM, and override CID, INST, REPO
 CID="${CID:-Iv23limRCQY2lISA4WbN}"      # Pusher client id (the broker signs with it as `iss`)
 INST="${INST:-185616548}"                # Pusher installation id
 REPO="${REPO:-H3mul/containers}"
-PEM="${PEM:?set PEM=/path/to/pusher.pem}"
+# the key comes from ./.env (PUSHER_PEM holds the raw PEM text), or PEM=/path/to/key.pem
+if [ -z "${PEM:-}" ]; then
+  : "${PUSHER_PEM:?set PUSHER_PEM (raw PEM) in .env, or PEM=/path/to/key.pem}"
+  PEM=$(mktemp); chmod 600 "$PEM"; trap 'rm -f "$OUT" "$PEM"' EXIT
+  printf '%b\n' "$PUSHER_PEM" > "$PEM"   # %b: also accepts a one-line value with \\n escapes
+fi
 [ -r "$PEM" ] || { echo "cannot read $PEM" >&2; exit 2; }
 
 b64() { openssl base64 -e -A | tr '+/' '-_' | tr -d '='; }
