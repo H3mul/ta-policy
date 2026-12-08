@@ -382,10 +382,18 @@ class Reconcile(unittest.TestCase):
 
     def test_a_bypass_flipped_to_always_is_repaired(self):
         f = self.converged(selection="all")
-        f.rulesets[1]["bypass_actors"][0]["bypass_mode"] = "always"
+        branch = next(r for r in f.rulesets if r["target"] == "branch")
+        branch["bypass_actors"][0]["bypass_mode"] = "always"
         o, ok, _ = self.run_one(f, True)
         self.assertTrue(ok and o.drift["h3mul/x"])
-        self.assertEqual(f.rulesets[1]["bypass_actors"][0]["bypass_mode"], "pull_request")
+        branch = next(r for r in f.rulesets if r["target"] == "branch")  # the fake re-adds a written ruleset
+        self.assertEqual(branch["bypass_actors"][0]["bypass_mode"], "pull_request")
+
+    def test_the_tag_ruleset_carries_always_because_github_refuses_pull_request_mode_on_tags(self):
+        modes = {r["target"]: {a["bypass_mode"] for a in r["bypass_actors"]} for r in onboard.rulesets_for()}
+        self.assertEqual(modes, {"branch": {"pull_request"}, "tag": {"always"}})  # live 422: "bypass mode must not be 'PULL_REQUEST' for tag rulesets"
+        for profile in ("standard", "critical", "policy"):
+            self.assertIsNone(onboard.confined(onboard.rulesets_for(profile=profile), profile=profile))
 
     def test_a_removed_ruleset_is_recreated(self):
         f = self.converged(selection="all")

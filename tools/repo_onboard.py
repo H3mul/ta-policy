@@ -79,7 +79,8 @@ def rulesets_for(ns: str = NS, profile: str = "standard") -> list[dict]:
         {"name": NAMES[0], "target": "branch", "enforcement": "active", "bypass_actors": bypass,
          "conditions": {"ref_name": {"include": ["~ALL"], "exclude": [f"refs/heads/{ns}"]}},
          "rules": [{"type": t} for t in sorted(BRANCH_RULES)]},
-        {"name": NAMES[1], "target": "tag", "enforcement": "active", "bypass_actors": bypass,
+        # GitHub refuses pull-request mode on a tag ruleset (422: there are no PRs for tags), so tags carry `always`
+        {"name": NAMES[1], "target": "tag", "enforcement": "active", "bypass_actors": [{**bypass[0], "bypass_mode": "always"}],
          "conditions": {"ref_name": {"include": ["~ALL"], "exclude": []}},
          "rules": [{"type": t} for t in sorted(TAG_RULES)]},
     ]
@@ -140,7 +141,7 @@ def confined(found: list[dict], ns: str = NS, profile: str = "standard") -> str 
                     and set(ref.get("exclude") or []) <= excluded and needed <= types
                     and isinstance(actors, list)
                     and all(a.get("actor_type") == "RepositoryRole" and a.get("actor_id") == ADMIN_ROLE
-                            and (profile == "standard" or a.get("bypass_mode") == "pull_request") for a in actors)):
+                            and (profile == "standard" or target == "tag" or a.get("bypass_mode") == "pull_request") for a in actors)):
                 ok = True
         if not ok:
             return f"no active ruleset locks {what} outside {ns} with only the admin role bypassing" + (
