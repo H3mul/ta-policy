@@ -312,6 +312,17 @@ def app_slugs(text: str) -> dict[str, str]:
     return out
 
 
+def app_install_ids(text: str) -> dict[str, int]:
+    """`github_apps.<role>.installation_id`, keyed like the App names the tool uses (Pusher, Reader); {} if absent."""
+    out = {}
+    for role in ("reader", "pusher"):
+        m = (re.search(rf"^\s+{role}:\s*\{{[^}}\n]*\binstallation_id:\s*(\d+)", text, re.MULTILINE)
+             or re.search(rf"^\s+{role}:\s*\n(?:\s+\w+:.*\n)*?\s+installation_id:\s*(\d+)", text, re.MULTILINE))
+        if m:
+            out[role.title()] = int(m.group(1))
+    return out
+
+
 def gh_token(run: Callable[..., object] = subprocess.run) -> str:
     try:
         r = run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
@@ -423,9 +434,12 @@ def ci_findings(call: Call, repo: str, static: list[str] = ()) -> list[str]:
 
 
 class Onboard:
-    def __init__(self, call: Call, apps: dict[str, str], apply: bool, say: Callable[[str], None] = print):
+    def __init__(self, call: Call, apps: dict[str, str], apply: bool, say: Callable[[str], None] = print,
+                 install_ids: dict[str, int] | None = None):
         self.call, self.apps, self.apply, self.say = call, apps, apply, say
+        self.install_ids = install_ids or {}  # role -> installation id, for a login that cannot list installations
         self._inst: list[dict] | None = None
+        self._listed = 0  # HTTP status of the installations listing
         self.upstream: dict[str, str] = {}  # fork -> the repo it was forked from
         self.record: dict[str, str] = {}  # repo -> what was verified (goes in the commit message)
         self.drift: dict[str, list[str]] = {}  # repo -> what differs from the desired state (empty: converged)
@@ -435,6 +449,7 @@ class Onboard:
     def installations(self) -> list[dict]:
         if self._inst is None:
             s, d = self.call("GET", "/user/installations?per_page=100")
+            self._listed = s
             self._inst = d.get("installations", []) if s == 200 and isinstance(d, dict) else []
         return self._inst
 
@@ -489,6 +504,15 @@ class Onboard:
         for role, slug in self.apps.items():
             inst = next((i for i in self.installations()
                          if i.get("app_slug") == slug and (i.get("account") or {}).get("login", "").lower() == owner), None)
+            if inst is None and self._listed != 200:
+                # an OAuth login (gh) cannot list installations (HTTP 403: App tokens only), but may still add a repo to one
+                if not self.install_ids.get(role):
+                    self.say(f"  FAIL {repo}: this login cannot list installations (HTTP {self._listed}); set "
+                             f"github_apps.{role.lower()}.installation_id (the number in the App's Configure page URL)")
+                    return False
+                todo.append((role, {"id": self.install_ids[role]}))
+                drift.append(f"{role} App: add the repo to installation {self.install_ids[role]} (cannot be read back with this login; the add is idempotent)")
+                continue
             if inst is None:
                 self.say(f"  FAIL {repo}: the {role} App ({slug}) is not installed on {owner}: install it on GitHub first")
                 return False
@@ -680,7 +704,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
         print(f"gh login rejected by GitHub ({s})", file=sys.stderr)
         return 2
     print(f"{'Applying' if a.apply else 'Dry run'} as {me['login']}:")
-    run = Onboard(call, apps, a.apply)
+    run = Onboard(call, apps, a.apply, install_ids=app_install_ids(text) if text else {})
     if a.fork is not None:
         if len(a.repos) != 1 or a.critical:
             print("--fork takes exactly one repo and no --critical", file=sys.stderr)

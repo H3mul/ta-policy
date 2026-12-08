@@ -12,7 +12,9 @@ workspace and fetcher Cilium policies (ta-v1-scope-reset R-D2).
    your own), require the status check `check`, and include administrators. Agents (the Pusher) push only `ta/**`;
    the admin-role bypass, if any, is pull-request mode only.
 3. Put the GitHub Apps' public identifiers under `github_apps:` in `deploy/broker.yaml` (client id and slug for the
-   Reader and the Pusher; the keys stay in the broker's deployment). This repo is never in the push tier.
+   Reader and the Pusher; the keys stay in the broker's deployment). Add each App's `installation_id` too (the number in
+   its Configure page URL, `github.com/settings/installations/<id>`): a `gh` login cannot list installations (HTTP 403), so
+   onboarding adds a repo to the installation by that id, without reading it back. This repo is never in the push tier.
 4. Point Flux at it if it still carries the broker policy ConfigMap.
 
 ## Repo onboarding for agent pushes

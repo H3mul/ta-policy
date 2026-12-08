@@ -18,7 +18,8 @@ APPS = {"Pusher": "pusher", "Reader": "reader"}
 class Fake:
     """GitHub as far as onboarding sees it."""
 
-    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False):
+    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False, no_list=False):
+        self.no_list = no_list  # an OAuth login: GitHub answers 403 to the installations listing
         self.admin, self.selection, self.hide, self.calls, self.rulesets = admin, selection, hide_bypass, [], []
         self.private = private
 
@@ -27,6 +28,8 @@ class Fake:
         if path == "/user":
             return 200, {"login": "h3mul"}
         if path.startswith("/user/installations?"):
+            if self.no_list:
+                return 403, {"message": "You must authenticate with an access token authorized to a GitHub App"}
             return 200, {"installations": [{"id": i, "app_slug": s, "account": {"login": "h3mul"},
                                             "repository_selection": self.selection} for i, s in ((1, "pusher"), (2, "reader"))]}
         if method == "PUT" and path.startswith("/user/installations/"):
@@ -214,6 +217,26 @@ class Run(unittest.TestCase):
         f, out = Fake(hide_bypass=True), []
         self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x"))
         self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
+
+    def test_a_login_that_cannot_list_installations_adds_by_the_configured_id(self):
+        f, out = Fake(no_list=True), []
+        ids = {"Pusher": 11, "Reader": 22}
+        self.assertTrue(onboard.Onboard(f, APPS, True, out.append, install_ids=ids).one("H3mul/x"))
+        puts = [c[1] for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")]
+        self.assertEqual(sorted(puts), ["/user/installations/11/repositories/7", "/user/installations/22/repositories/7"])
+
+    def test_a_login_that_cannot_list_installations_and_no_id_fails_naming_the_key(self):
+        f, out = Fake(no_list=True), []
+        self.assertFalse(onboard.Onboard(f, APPS, True, out.append, install_ids={"Reader": 22}).one("H3mul/x"))
+        self.assertIn("github_apps.pusher.installation_id", out[-1])
+        self.assertFalse([c for c in f.calls if c[0] == "PUT" and c[1].startswith("/user/installations/")])
+
+    def test_installation_ids_are_read_from_either_policy_layout(self):
+        flow = "github_apps:\n  reader: {client_id: \"x\", slug: r, installation_id: 5}\n  pusher: {slug: p, installation_id: 6}\n"
+        block = "github_apps:\n  reader:\n    slug: r\n    installation_id: 5\n  pusher:\n    slug: p\n    installation_id: 6\n"
+        for text in (flow, block):
+            self.assertEqual(onboard.app_install_ids(text), {"Reader": 5, "Pusher": 6})
+        self.assertEqual(onboard.app_install_ids("github_apps:\n  reader: {slug: r}\n"), {})
 
     def test_a_missing_app_installation_fails_the_repo(self):
         out = []
