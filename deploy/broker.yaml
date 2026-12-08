@@ -24,6 +24,8 @@ write:
     ci_read: true
     gate:
       - h3mul/openspec
+    allow:
+      - h3mul/containers
 limits:
   grants_per_day: 20
   mints_per_day: 60
