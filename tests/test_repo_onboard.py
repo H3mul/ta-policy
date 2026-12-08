@@ -18,8 +18,9 @@ APPS = {"Pusher": "pusher", "Reader": "reader"}
 class Fake:
     """GitHub as far as onboarding sees it."""
 
-    def __init__(self, admin=True, selection="selected", hide_bypass=False):
+    def __init__(self, admin=True, selection="selected", hide_bypass=False, private=False):
         self.admin, self.selection, self.hide, self.calls, self.rulesets = admin, selection, hide_bypass, [], []
+        self.private = private
 
     def __call__(self, method, path, body=None):
         self.calls.append((method, path))
@@ -31,7 +32,7 @@ class Fake:
         if method == "PUT" and path.startswith("/user/installations/"):
             return 204, {}
         if path.lower() == "/repos/h3mul/x":
-            return 200, {"id": 7, "full_name": "H3mul/x", "permissions": {"admin": self.admin}}
+            return 200, {"id": 7, "full_name": "H3mul/x", "private": self.private, "permissions": {"admin": self.admin}}
         if path.endswith("/rulesets?per_page=100&includes_parents=false"):
             return 200, [{"id": r["id"], "name": r["name"]} for r in self.rulesets]
         if method in ("POST", "PUT") and "/rulesets" in path:
@@ -235,6 +236,77 @@ class Draft(unittest.TestCase):
             self.assertEqual(git("branch", "--show-current").strip(), branch)
             self.assertIn("h3mul/x (id 7): verified", git("show", "HEAD"))
             self.assertIn("- h3mul/x", pol.read_text())
+
+
+class GateProfile(unittest.TestCase):
+    """ta-git-gate 5.5: a private repo with no rulesets: Apps installed, listed under write.push.gate, nothing else written."""
+
+    def run_main(self, text, *args, fake=None):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+            git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
+            pol = pathlib.Path(d, "deploy", "broker.yaml")
+            pol.parent.mkdir()
+            pol.write_text(text)
+            git("add", "."), git("commit", "-qm", "init"), git("switch", "-q", "-c", "work")
+            f = fake or Fake(private=True)
+            rc = onboard.main(["h3mul/x", "--policy", str(pol), "--pusher-app", "pusher", "--reader-app", "reader", *args], call=f)
+            return rc, f, pol.read_text()
+
+    def test_apply_installs_the_apps_and_writes_no_rulesets(self):
+        f, out = Fake(private=True), []
+        self.assertTrue(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
+        self.assertEqual(f.rulesets, [])
+        self.assertEqual([c for c in f.calls if c[0] in ("POST",) or (c[0] == "PUT" and "rulesets" in c[1])], [])
+        self.assertEqual([c for c in f.calls if c[0] == "PUT"], [("PUT", "/user/installations/1/repositories/7"),
+                                                                 ("PUT", "/user/installations/2/repositories/7")])
+        self.assertTrue(any("no rulesets are written" in m for m in out))
+
+    def test_a_public_repo_is_refused_and_nothing_is_written(self):
+        f, out = Fake(private=False), []
+        self.assertFalse(onboard.Onboard(f, APPS, True, out.append).one("H3mul/x", "gate"))
+        self.assertTrue(all(m == "GET" for m, _ in f.calls))
+        self.assertTrue(any("public" in m for m in out))
+
+    def test_the_entry_goes_under_write_push_gate_only(self):
+        new, _toml, notes = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
+        self.assertEqual(onboard.read_list(new, ("write", "push", "gate")), ["h3mul/x"])
+        self.assertIsNone(onboard.read_list(new, ("write", "push", "allow")))
+        self.assertIsNone(onboard.read_list(new, ("critical",)))
+        self.assertEqual(notes, ["h3mul/x -> write.push.gate"])
+        again, _, none = onboard.policy_plan(new, "h3mul/x", "gate", "")
+        self.assertEqual((again, none), (new, []))
+
+    def test_listed_and_placement_know_gate_repos(self):
+        new, _, _ = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
+        self.assertEqual(onboard.listed(new), {"h3mul/x": "gate"})
+        self.assertEqual(onboard.placement(new, "H3mul/X"), {"gate"})
+
+    def test_main_dry_run_then_apply_commits_the_policy_edit(self):
+        rc, f, text = self.run_main(POLICY, "--gate")
+        self.assertEqual((rc, text), (3, POLICY))                      # drift: the repo is not listed yet; nothing written
+        rc, f, text = self.run_main(POLICY, "--gate", "--apply")
+        self.assertEqual(rc, 0)
+        self.assertIn("- h3mul/x", text)
+        self.assertEqual(f.rulesets, [])
+
+    def test_gate_excludes_the_other_profiles_and_listed_repos(self):
+        for flag in ("--critical", "--demote"):
+            self.assertEqual(self.run_main(POLICY, "--gate", flag)[0], 2)
+        listed_allow = POLICY.replace("  push:\n", "  push:\n    allow: [h3mul/x]\n")
+        self.assertEqual(self.run_main(listed_allow, "--gate", "--apply")[0], 1)
+        in_gate = POLICY.replace("  push:\n", "  push:\n    gate: [h3mul/x]\n")
+        self.assertEqual(self.run_main(in_gate, "--apply")[0], 1)       # a gate repo without --gate: told to pass it
+        self.assertEqual(self.run_main(in_gate, "--gate", fake=Fake(private=True, selection="all"))[0], 0)  # converged
+
+    def test_the_policy_loader_of_the_broker_accepts_what_this_tool_writes(self):
+        sys.path.insert(0, str(pathlib.Path.home() / "dev" / "terracotta-army" / "general" / "src"))
+        try:
+            from terracotta_general.policy import Policy
+        except ImportError:
+            self.skipTest("the broker package is not importable here")
+        new, _, _ = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
+        self.assertTrue(Policy.load(new).gate_eligible("h3mul/x").allowed)
 
 
 class Reconcile(unittest.TestCase):
