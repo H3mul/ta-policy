@@ -102,7 +102,7 @@ class Baseline(unittest.TestCase):
         self.assertEqual(bad(run(t)), {("ruleset main-lock admin bypass", "warn")})  # stricter than the floor: warn, never fail
         cmd = sweep.fix_lines(run(t))[0]
         self.assertIn("-X PUT repos/H3mul/x/rulesets/7", cmd)
-        body = json.loads(cmd.split("JSON\n")[1])
+        body = json.loads(cmd.splitlines()[1])
         self.assertTrue(all(sweep._admin_pr_bypass(a) for a in body["bypass_actors"]))  # adds exactly what the floor allows
         self.assertEqual(bad(run(t, {**CFG, "admin_bypass": False})), set())  # opt out: no bypass is intended
         t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": [{"actor_type": "RepositoryRole"}]})
