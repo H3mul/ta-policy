@@ -172,7 +172,7 @@ class Sweep:
             found.append(body if st == 200 and isinstance(body, dict) else x)
         why = _onboard().confined(found, profile="critical")
         self.add("push confinement", why is None, why or "",
-                 f"scripts/repo-onboard.sh --critical {self.repo} --apply  (rulesets for the critical push profile)")
+                 f"python3 tools/repo_onboard.py {self.repo} --critical --apply  (rulesets for the critical push profile)")
 
     def repo_flags(self, info: dict) -> None:
         want = self.cfg.get("visibility")
@@ -254,7 +254,7 @@ class Sweep:
         self.add("branch ruleset", not missing and not bypass,
                  (f"rules missing: {sorted(missing)}" if missing else "")
                  + ("; bypass beyond the admin role in pull-request mode (an `always` bypass or an App counts)" if bypass else ""),
-                 f"scripts/repo-onboard.sh --critical {self.repo} --apply  (rewrites the rulesets to the critical profile: admin PR-mode bypass only)")
+                 f"python3 tools/repo_onboard.py {self.repo} --critical --apply  (rewrites the rulesets to the critical profile: admin PR-mode bypass only)")
         return True
 
     def actions(self, info: dict) -> None:

@@ -2,6 +2,7 @@ import base64
 import copy
 import importlib.util
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -106,7 +107,29 @@ class Baseline(unittest.TestCase):
         for actors in ([{**admin, "bypass_mode": "always"}], [{"actor_type": "Integration", "actor_id": 9, "bypass_mode": "pull_request"}]):
             t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": actors})
             self.assertIn(("branch ruleset", "fail"), bad(run(t)))  # an always-bypass or any App is a direct-push route
-            self.assertIn("repo-onboard.sh --critical", " ".join(sweep.fix_lines(run(t))))  # drift points at the reconcile tool
+            self.assertIn("tools/repo_onboard.py", " ".join(sweep.fix_lines(run(t))))  # drift points at the reconcile tool
+
+    def test_every_command_the_sweep_prints_names_a_script_that_exists(self):
+        for m in re.finditer(r"python3 (tools/\S+\.py)", (HERE / "tools" / "sweep.py").read_text()):
+            self.assertTrue((HERE / m.group(1)).is_file(), f"sweep.py points at {m.group(1)}, which is not in this repo")
+
+    def test_sweep_and_onboard_accept_the_same_bypass_lists(self):
+        """One definition of 'admin role in pull-request mode only': the sweep's branch-ruleset check and the onboarding
+        tool's `confined(profile="critical")` must agree on every bypass list, so neither can drift from the other."""
+        ro = sweep._onboard()
+        admin = {"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request"}
+        cases = [[], [admin], [{**admin, "bypass_mode": "always"}], [{**admin, "actor_id": 4}],
+                 [{**admin, "actor_type": "Integration"}], [admin, {**admin, "actor_type": "Team", "actor_id": 9}],
+                 [{"actor_type": "RepositoryRole"}], [{**admin, "bypass_mode": "exempt"}]]
+        for actors in cases:
+            found = [{**rs, "bypass_actors": actors} for rs in ro.rulesets_for(profile="critical")]
+            tool_ok = ro.confined(found, profile="critical") is None
+            t = good()
+            t[f"/repos/{R}/branches/main/protection"] = (404, {"message": "Branch not protected"})
+            t[f"/repos/{R}/rules/branches/main"] = (200, [{"type": k, "ruleset_id": 7} for k in ("pull_request", "non_fast_forward", "deletion")])
+            t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": actors})
+            sweep_ok = ("branch ruleset", "fail") not in bad(run(t))
+            self.assertEqual(sweep_ok, tool_ok, f"sweep says {sweep_ok}, repo_onboard says {tool_ok} for {actors}")
 
     def test_repo_settings(self):
         r = f"/repos/{R}"
