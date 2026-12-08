@@ -106,6 +106,7 @@ class Baseline(unittest.TestCase):
         for actors in ([{**admin, "bypass_mode": "always"}], [{"actor_type": "Integration", "actor_id": 9, "bypass_mode": "pull_request"}]):
             t[f"/repos/{R}/rulesets/7"] = (200, {"bypass_actors": actors})
             self.assertIn(("branch ruleset", "fail"), bad(run(t)))  # an always-bypass or any App is a direct-push route
+            self.assertIn("repo-onboard.sh --critical", " ".join(sweep.fix_lines(run(t))))  # drift points at the reconcile tool
 
     def test_repo_settings(self):
         r = f"/repos/{R}"

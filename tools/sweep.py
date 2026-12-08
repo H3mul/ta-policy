@@ -253,7 +253,8 @@ class Sweep:
                 bypass += [a for a in rs.get("bypass_actors") or [] if not _admin_pr_bypass(a)]
         self.add("branch ruleset", not missing and not bypass,
                  (f"rules missing: {sorted(missing)}" if missing else "")
-                 + ("; bypass beyond the admin role in pull-request mode (an `always` bypass or an App counts)" if bypass else ""))
+                 + ("; bypass beyond the admin role in pull-request mode (an `always` bypass or an App counts)" if bypass else ""),
+                 f"scripts/repo-onboard.sh --critical {self.repo} --apply  (rewrites the rulesets to the critical profile: admin PR-mode bypass only)")
         return True
 
     def actions(self, info: dict) -> None:
