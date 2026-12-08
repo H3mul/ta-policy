@@ -3,7 +3,7 @@
 # keeps serving. Patterns are owner/repo globs. ${TA_ADMIN} is substituted by Flux from cluster-settings.
 # The GitHub Apps by their public identifiers (keys stay in the broker's deployment). tools/repo_onboard.py reads the slugs.
 # Until client_id is set here the broker falls back to its TG_GITHUB_APP_*_CLIENT_ID environment.
-apps:
+github_apps:
   reader: {client_id: "", slug: ""}
   pusher: {client_id: "", slug: ""}
 read:
