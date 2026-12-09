@@ -1,8 +1,8 @@
-# yaml-language-server: $schema=../schema/broker.schema.json
+# yaml-language-server: $schema=../../schema/git-broker.schema.json
 # The policy root: metadata and the defaults every member repo starts from (policy/repos/*.yaml override them key by key).
-# It names no repo: membership is a Repo document, and a repo with no document is denied everything.
+# It names no repo: membership is a GitRepo document, and a repo with no document is denied everything.
 schema: 1
-kind: Broker
+kind: GitBroker
 metadata:
   name: default
 github_apps:
@@ -26,4 +26,4 @@ grants:
       per_day: 100
       max_concurrent: 4
 notify:
-  "on": [pr_open, pr_stalled]  # quoted: YAML 1.1 reads a bare on as true
+  events: [pr_open, pr_stalled]
