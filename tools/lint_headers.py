@@ -3,18 +3,26 @@
 
     lint_headers.py policy
 
-The two headers are the engine's own (`policy_tree.migrate`), so a file written by `repo_onboard.py` or `policy migrate` passes."""
+`broker.yaml` must point at `schema/broker.schema.json` and every file under `repos/` at `schema/repo.schema.json`, by a relative
+path that exists (a file's directory depth is free, so the path is checked, not spelled)."""
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 
-from terracotta_general.policy_tree.migrate import REPO_HEADER, ROOT_HEADER
+HEADER = re.compile(r"# yaml-language-server: \$schema=(\S+)")
 
 
 def problems(tree: pathlib.Path) -> list[str]:
-    out = [f"{tree / 'broker.yaml'}: does not start with {ROOT_HEADER.strip()!r}"] if not (tree / "broker.yaml").read_text().startswith(ROOT_HEADER) else []
-    out += [f"{f}: does not start with {REPO_HEADER.strip()!r}" for f in sorted((tree / "repos").glob("*/*.yaml")) if not f.read_text().startswith(REPO_HEADER)]
+    root = tree.resolve().parent
+    out = []
+    files = [(tree / "broker.yaml", "broker")] + [(f, "repo") for f in sorted((tree / "repos").rglob("*.yaml"))]
+    for f, kind in files:
+        m = HEADER.match(f.read_text().split("\n", 1)[0])
+        want = root / "schema" / f"{kind}.schema.json"
+        if not m or (f.parent / m.group(1)).resolve() != want:
+            out.append(f"{f}: first line is not `# yaml-language-server: $schema=<relative path to schema/{kind}.schema.json>`")
     return out
 
 

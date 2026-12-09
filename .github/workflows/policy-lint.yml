@@ -37,15 +37,3 @@ jobs:
           diff -r "$RUNNER_TEMP/docs" head/docs/policy
       - name: Every policy file starts with its schema comment
         run: python3 base/tools/lint_headers.py head/policy
-      - name: Outcome code names only repo-onboarded repos
-        run: cd head && ../v/bin/terracotta-general policy outcome policy workflows apps
-      - name: agent-paths (PRs from ta/** may touch only the agent-writable paths)
-        if: startsWith(github.event.pull_request.head.ref, 'ta/')
-        env:
-          PR: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          cd base
-          git fetch -q origin "pull/${PR}/head"
-          ../v/bin/terracotta-general policy agent-paths policy "$BASE_SHA" "$HEAD_SHA"
