@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/git-broker.schema.json
+# The policy root: metadata and the defaults every member repo starts from (policy/repos/*.yaml override them key by key).
+# It names no repo: membership is a GitRepo document, and a repo with no document is denied everything.
+schema: 1
+kind: GitBroker
+metadata:
+  name: default
+github_apps:
+  reader:
+    client_id: Iv23lizxAZNTJWiJrCLD
+  pusher:
+    client_id: Iv23limRCQY2lISA4WbN
+grants:
+  read:
+    enabled: true
+    ttl: 1h
+  push:
+    enabled: true
+    ci_read: true
+    allowed_refs: [ta/**]
+    denied_refs: [$default]
+    allow_force: true
+    allow_delete: true
+    limits:
+      per_repo_per_day: 24
+      per_day: 100
+      max_concurrent: 4
+notify:
+  events: [pr_open, pr_stalled]

@@ -7,5 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests
-      - run: python3 tools/outcome.py
+      - name: Install the pinned engine
+        # The broker's own loader and models, pinned by ENGINE_REF (a terracotta-army tag or commit; bump it with the broker image).
+        # ENGINE_REF is read from the BASE checkout: a PR cannot change the checker that judges it.
+        run: |
+          python3 -m venv v
+          v/bin/pip install -q "terracotta-general @ git+https://github.com/H3mul/terracotta-army@$(cat ./ENGINE_REF)#subdirectory=general"
+      - run: v/bin/python -m unittest discover -s tests

@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../schema/git-repo.schema.json
+# The sync worker's `mem-sync export` pushes contributions/<project>/<developer>/<time>.json to main through the gate.
+# Everything else in the store (merged/, profiles/, .merge-state.json) is written by the operator's merge, not from the workspace.
+schema: 1
+kind: GitRepo
+metadata:
+  name: claude-mem-store
+repo: github.com/h3mul/claude-mem-store
+grants:
+  push:
+    allowed_refs: [main]
+    denied_refs: []
+    paths: [contributions/]
+    allow_force: false
+    allow_delete: false

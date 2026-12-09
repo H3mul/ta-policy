@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../schema/git-repo.schema.json
+schema: 1
+kind: GitRepo
+metadata:
+  name: ta-policy
+repo: github.com/h3mul/ta-policy

@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../schema/git-repo.schema.json
+schema: 1
+kind: GitRepo
+metadata:
+  name: openspec
+repo: github.com/h3mul/openspec

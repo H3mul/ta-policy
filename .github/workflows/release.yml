@@ -1,0 +1,42 @@
+# Publishes the policy tree as a release when a change to it lands on main. The broker and the gate poll `latest`
+# and apply it (ta-policy-tree T6); only a release made by this workflow, from a commit on main, is accepted.
+# The version is `<UTC date>.<run number>`. Releases are immutable once the repository setting is on.
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ["policy/**", "schema/**", "ENGINE_REF"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: {group: release, cancel-in-progress: false}
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # this job only: it creates the release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned engine
+        # The broker's own loader and models, pinned by ENGINE_REF (a terracotta-army tag or commit; bump it with the broker image).
+        # ENGINE_REF is read from the BASE checkout: a PR cannot change the checker that judges it.
+        run: |
+          python3 -m venv v
+          v/bin/pip install -q "terracotta-general @ git+https://github.com/H3mul/terracotta-army@$(cat ./ENGINE_REF)#subdirectory=general"
+      - name: Validate again, on the commit being released
+        run: |
+          v/bin/terracotta-general policy validate policy
+          v/bin/terracotta-general policy schema "$RUNNER_TEMP/schema"
+          diff -r "$RUNNER_TEMP/schema" schema
+          python3 tools/lint_headers.py policy
+      - name: Pack
+        run: |
+          VERSION="$(date -u +%Y%m%d).${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          v/bin/terracotta-general policy pack . out "$VERSION" "$GITHUB_SHA"
+      - name: Publish
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release create "$VERSION" "out/policy-$VERSION.tar.gz" out/manifest.json \
+            --target "$GITHUB_SHA" --title "$VERSION" --notes "Policy tree at $GITHUB_SHA."
