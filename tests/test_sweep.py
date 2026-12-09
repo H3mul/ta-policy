@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from terracotta_general.policy_tree.models import Hardening
+
 HERE = pathlib.Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("sweep", HERE / "tools" / "sweep.py")
 sweep = importlib.util.module_from_spec(spec)
@@ -16,7 +18,7 @@ sys.modules["sweep"] = sweep  # dataclasses looks its module up here
 spec.loader.exec_module(sweep)
 
 NOW = time.mktime(time.strptime("2026-11-25", "%Y-%m-%d"))
-R = "H3mul/x"
+R = "h3mul/x"  # the tree names repos in lower case
 CFG = {"name": R, "visibility": "public", "checks": ["check", "approve"], "environments": ["egress-approval"],
        "protect_tags": True}
 
@@ -51,7 +53,25 @@ def good() -> dict:
 
 
 def run(table: dict, cfg: dict = CFG):
-    return sweep.Sweep(lambda path: table.get(path, (404, {})), cfg, now=NOW).run()
+    h = {k: v for k, v in cfg.items() if k not in ("name", "push_critical")}
+    return sweep.Sweep(lambda path: table.get(path, (404, {})), cfg["name"], Hardening.model_validate(h), cfg.get("push_critical", False), now=NOW).run()
+
+
+ROOT = "schema: 1\ngate: {defaults: {refs: [ta/**], protected: [$default], force: false, delete: false}}\n"
+
+DENIED = ROOT + f"deny: [{R}]\n"  # a critical repo the broker does not push to: swept for hardening only
+
+
+def tree(repos: dict[str, str], root: str = ROOT) -> pathlib.Path:
+    """A policy tree in a temp dir: `repos` maps `owner/name` to the file text."""
+    d = pathlib.Path(tempfile.mkdtemp()) / "policy"
+    (d / "repos").mkdir(parents=True)
+    (d / "broker.yaml").write_text(root)
+    for name, text in repos.items():
+        f = d / "repos" / f"{name.lower()}.yaml"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("schema: 1\ntier: critical\n" + text)
+    return d
 
 
 def bad(results):
@@ -101,7 +121,7 @@ class Baseline(unittest.TestCase):
         t[f"/repos/{R}/rulesets/7"] = (200, {"name": "main-lock", "bypass_actors": []})
         self.assertEqual(bad(run(t)), {("ruleset main-lock admin bypass", "warn")})  # stricter than the floor: warn, never fail
         cmd = sweep.fix_lines(run(t))[0]
-        self.assertIn("-X PUT repos/H3mul/x/rulesets/7", cmd)
+        self.assertIn("-X PUT repos/h3mul/x/rulesets/7", cmd)
         body = json.loads(cmd.splitlines()[1])
         self.assertTrue(all(sweep._admin_pr_bypass(a) for a in body["bypass_actors"]))  # adds exactly what the floor allows
         self.assertEqual(bad(run(t, {**CFG, "admin_bypass": False})), set())  # opt out: no bypass is intended
@@ -347,9 +367,7 @@ class Report(unittest.TestCase):
     def test_exit_code_report_and_fix_commands(self):
         t = good()
         t[f"/repos/{R}/branches/main/protection"][1]["enforce_admins"] = {"enabled": False}
-        pol = pathlib.Path(tempfile.mkdtemp()) / "p.toml"
-        pol.write_text(f'[[repo]]\nname = "{R}"\nvisibility = "public"\nchecks = ["check", "approve"]\n'
-                       'environments = ["egress-approval"]\nprotect_tags = true\n')
+        pol = tree({R: 'hardening: {visibility: public, checks: [check, approve], environments: [egress-approval], protect_tags: true}\n'}, DENIED)
         import contextlib
         import io
         out = io.StringIO()
@@ -365,8 +383,7 @@ class Report(unittest.TestCase):
     def test_progress_goes_to_stderr_and_quiet_turns_it_off(self):
         import contextlib
         import io
-        pol = pathlib.Path(tempfile.mkdtemp()) / "p.toml"
-        pol.write_text(f'[[repo]]\nname = "{R}"\nchecks = ["check", "approve"]\n')
+        pol = tree({R: "hardening: {checks: [check, approve]}\n"}, DENIED)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             sweep.main(["--policy", str(pol), "--fix-commands"], get=lambda p: good().get(p, (404, {})))
@@ -379,37 +396,41 @@ class Report(unittest.TestCase):
             sweep.main(["--policy", str(pol), "--quiet"], get=lambda p: good().get(p, (404, {})))
         self.assertEqual(err.getvalue(), "")
 
-    def test_a_policy_wide_administrator_overrides_the_repo_owner(self):
+    def test_a_repo_administrator_overrides_the_repo_owner(self):
         import contextlib
         import io
-        pol = pathlib.Path(tempfile.mkdtemp()) / "p.toml"
-        pol.write_text(f'[admin]\nlogin = "pal"\n\n[[repo]]\nname = "{R}"\nchecks = ["check", "approve"]\n')
+        pol = tree({R: "hardening: {admin: pal, checks: [check, approve]}\n"}, DENIED)
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = sweep.main(["--policy", str(pol)], get=lambda p: good().get(p, (404, {})))
         self.assertEqual(rc, 1)
         self.assertIn("unexpected direct collaborators: ['H3mul']", out.getvalue())
 
-    def test_defaults_apply_to_every_repo_and_a_repo_overrides_them(self):
-        with tempfile.TemporaryDirectory() as d:
-            pol = pathlib.Path(d) / "p.toml"
-            pol.write_text('[defaults]\nallowed_actions = ["a/b@*"]\nvisibility = "public"\n'
-                           '[[repo]]\nname = "o/one"\n[[repo]]\nname = "o/two"\nvisibility = "private"\n')
-            seen = []
+    def test_only_critical_files_are_swept_and_a_denied_one_has_no_push_check(self):
+        pol = tree({"o/one": "", "o/two": ""}, ROOT + "deny: [o/two]\n")
+        (pol / "repos/o/three.yaml").write_text("schema: 1\ntier: standard\n")
+        seen = []
 
-            class Spy:
-                def __init__(self, get, cfg, now=None):
-                    seen.append(cfg)
+        class Spy:
+            def __init__(self, get, repo, h, push_critical=False, now=None):
+                seen.append((repo, push_critical))
 
-                def run(self):
-                    return []
+            def run(self):
+                return []
 
-            real, sweep.Sweep = sweep.Sweep, Spy
-            try:
-                sweep.main(["--policy", str(pol), "--quiet"], get=lambda p: (404, {}))
-            finally:
-                sweep.Sweep = real
-        self.assertEqual([c["allowed_actions"] for c in seen], [["a/b@*"], ["a/b@*"]])
-        self.assertEqual([c["visibility"] for c in seen], ["public", "private"])
+        real, sweep.Sweep = sweep.Sweep, Spy
+        try:
+            sweep.main(["--policy", str(pol), "--quiet"], get=lambda p: (404, {}))
+        finally:
+            sweep.Sweep = real
+        self.assertEqual(seen, [("o/one", True), ("o/two", False)])
+
+    def test_a_tree_that_does_not_load_is_exit_2(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = sweep.main(["--policy", str(tree({"o/x": "hardening: {nope: 1}\n"})), "--quiet"], get=lambda p: (404, {}))
+        self.assertEqual(rc, 2)
+        self.assertIn("nope", err.getvalue())
 
     def test_no_token_still_writes_the_report_the_workflow_reads(self):
         with tempfile.TemporaryDirectory() as d:
@@ -422,12 +443,13 @@ class Report(unittest.TestCase):
             self.assertEqual(rc, 2)
             self.assertIn("HARDENING_READ_TOKEN", rep.read_text())
 
-    def test_the_shipped_policy_parses_and_names_valid_repos(self):
-        import tomllib
-        repos = tomllib.loads((HERE / "hardening" / "critical.toml").read_text())["repo"]
-        self.assertTrue(repos)
-        for r in repos:
-            self.assertRegex(r["name"], r"^[\w.-]+/[\w.-]+$")
+    def test_the_shipped_tree_loads_and_its_critical_repos_are_valid_names(self):
+        from terracotta_general.policy_tree import PolicySet
+        from terracotta_general.policy_tree.models import CriticalRepo
+        crit = [n for n, r in PolicySet.load(HERE / "policy").repos.items() if isinstance(r, CriticalRepo)]
+        self.assertTrue(crit)
+        for n in crit:
+            self.assertRegex(n, r"^[\w.-]+/[\w.-]+$")
 
 
 if __name__ == "__main__":

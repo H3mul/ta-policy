@@ -2,7 +2,7 @@
 """Repo-onboard repos for unattended agent pushes (the Pusher tier), entirely from your own machine.
 
     repo_onboard.py OWNER/REPO... [--apply] [--pr] [--critical|--gate] [--demote]
-                                  [--policy deploy/broker.yaml]
+                                  [--policy policy]
     repo_onboard.py --all [--apply] [--pr]                         reconcile every repo the policy lists
     repo_onboard.py UPSTREAM/REPO --fork [ORG | ORG/NAME] [--apply] [--pr]   (you do not admin the repo: fork it first)
 
@@ -17,32 +17,31 @@ would draft. Exit 0: nothing to change. Exit 3: drift (usable on a schedule). Ex
   2. reads them back and checks the bypass lists (only your token can see them; this is the attestation),
   3. for a repo new to the policy, tells you which repos to add to the Pusher and Reader Apps by hand (the settings link and
      the names; no credential we hold can change an installation, ta-v1-scope-reset A16), then records the installs as unverified,
-and for the repos that passed, on a new branch `repo-onboard/...`, commits the policy edit to `deploy/broker.yaml`: the
-repo under `write.push.allow` (exact names: being listed is the attestation, and the commit message records what was
-verified). No policy change, no branch. Merging that pull request is the whole approval; `--pr` opens it.
+and for the repos that passed, on a new branch `repo-onboard/...`, commits the repo's file `policy/repos/<owner>/<repo>.yaml`
+(its `tier` is the profile; having the file is the attestation, and the commit message records what was verified; the
+file is checked against the engine's model before it is written). No change to the tree, no branch. Merging that pull request is the whole approval; `--pr` opens it.
 
 Profiles (chosen by flag and by where the repo is):
   (default)    chosen by visibility: a private repo takes the gate profile, a public repo the standard one.
-  standard     rulesets and the Pusher token in the workspace; `write.push.allow`. The default for a public repo;
+  standard     rulesets and the Pusher token in the workspace; `tier: standard`. The default for a public repo;
                `--standard` asks for it on a private repo (needs a plan with rulesets).
   --critical   a repo whose compromise widens an agent's reach (D20): admin bypass in pull-request mode is required,
                its CI must be static-only (offending workflows are listed, never edited), the policy remote is
-               refused, and the entry is `write.push.critical`. The same PR adds it to the critical set (`critical:` in
-               broker.yaml and a `[[repo]]` block in hardening/critical.toml). A repo already critical is refused
+               refused, and the file is `tier: critical` with a `hardening` block (what the daily sweep checks). A repo already critical is refused
                without the flag; going back to standard needs `--demote`.
-  --gate       the controller's git gate enforces ta/** (ta-git-gate): lists the repo under `write.push.gate`, writes NO
+  --gate       the controller's git gate enforces ta/** (ta-git-gate): file `tier: gate`, writes NO
                rulesets and says so. Implied for a private repo; `--gate` also works on any other repo (a public repo
                then gets no rulesets, and the gate itself refuses a public repo at request time, so it cannot push). A repo
                in another list is refused.
-  A private repo is also listed under `read.standing.allow` (no anonymous read; deny wins).
+  A private repo also gets `standing: true` in its file (no anonymous read; deny wins).
   policy       the checkout's own repo (equals TG_POLICY_REPO or its `origin`): no flag. Adds the required
-               `agent-paths` check ruleset and the entry `write.push.policy` (D22b); `--critical` is an error there.
+               `agent-paths` check ruleset and the file `tier: policy` (D22b); `--critical` is an error there.
 A repo you do not administer is refused with a hint: `--fork` creates (or adopts) your fork of it with your own token
 (default branch only; `--fork ORG` or `--fork ORG/NAME` for an organisation and an optional new name), waits until it
 exists, then onboards the fork; the commit message records the upstream. Nothing else is written to the upstream.
 The ruleset shape mirrors terracotta-general's `ruleset.build`; `tests/` check that what is written reads back as
 confined by this file's `confined()`, and the policy-lint workflow runs the broker's own check at BROKER_REF.
-Standard library only.
+Needs the engine package (`terracotta-general` at ENGINE_REF) for the tree models; the GitHub calls are the standard library.
 """
 
 from __future__ import annotations
@@ -59,6 +58,14 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+
+import yaml
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from terracotta_general.policy import Code, Level
+from terracotta_general.policy_tree import PolicySet, TreeError
+from terracotta_general.policy_tree.migrate import write_tree
+from terracotta_general.policy_tree.models import CriticalRepo, GateRepo, PolicyRepo, RepoFile, StandardRepo
 
 API = "https://api.github.com"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -158,155 +165,62 @@ def confined(found: list[dict], ns: str = NS, profile: str = "standard") -> str 
     return None
 
 
-def _code(ln: str) -> bool:
-    return bool(ln.strip()) and not ln.lstrip().startswith("#")
+# --- the policy tree (ta-policy-tree 3.3, 6.9): a repo is one file under policy/repos/, its tier is the profile -----------------
+
+TIERS: dict[str, type[BaseModel]] = {"standard": StandardRepo, "critical": CriticalRepo, "gate": GateRepo, "policy": PolicyRepo}
+_FILE: TypeAdapter[RepoFile] = TypeAdapter(RepoFile)
 
 
-def _ind(ln: str) -> int:
-    return len(ln) - len(ln.lstrip())
+def _fields(model: type[BaseModel]) -> set[str]:
+    return {f.alias or n for n, f in model.model_fields.items()}
 
 
-def _find(lines: list[str], path: tuple[str, ...]) -> tuple[int, int, int] | None:
-    """(line, indent, end) of the mapping key at `path` in a plain block-layout YAML file; end is one past its block."""
-    lo, hi, parent = 0, len(lines), -1
-    hit = None
-    for key in path:
-        child = next((_ind(lines[i]) for i in range(lo, hi) if _code(lines[i])), None)
-        if child is None or child <= parent:
-            return None
-        hit = next((i for i in range(lo, hi) if _code(lines[i]) and _ind(lines[i]) == child
-                    and re.match(rf"{re.escape(key)}:(\s|$)", lines[i].strip())), None)
-        if hit is None:
-            return None
-        end = next((j for j in range(hit + 1, hi) if _code(lines[j]) and _ind(lines[j]) <= child), hi)
-        while end > hit + 1 and not _code(lines[end - 1]):
-            end -= 1
-        lo, hi, parent = hit + 1, end, child
-        hit = (hit, child, end)
-    return hit
-
-
-def _clean(x: str) -> str:
-    return x.split("#")[0].strip().strip("'\"")
-
-
-def _items(lines: list[str], loc: tuple[int, int, int]) -> tuple[list[str], int, bool]:
-    """(items, one past the list's last line, flow style) of the list at `loc`."""
-    i, ind, end = loc
-    rest = lines[i].split(":", 1)[1].split("#")[0].strip()
-    if rest.startswith("["):
-        # split on commas outside quotes: an item such as "${TA_ADMIN,,}/repo" has commas of its own
-        parts = re.findall(r"""\s*("[^"]*"|'[^']*'|[^,]+)\s*(?:,|$)""", rest.strip("[]"))
-        return [_clean(x) for x in parts if x.strip()], i + 1, True
-    j, out = i + 1, []
-    while j < end and (not _code(lines[j]) or re.match(r"\s*-\s", lines[j])):
-        if _code(lines[j]):
-            out.append(_clean(lines[j].lstrip()[1:]))
-        j += 1
-    return out, j, False
-
-
-def read_list(text: str, path: tuple[str, ...]) -> list[str] | None:
-    lines = text.split("\n")
-    loc = _find(lines, path)
-    return None if loc is None else _items(lines, loc)[0]
-
-
-def edit_list(text: str, path: tuple[str, ...], add: list[str] = (), remove: list[str] = ()) -> str | None:
-    """`add`ed to and `remove`d from the list at `path` by a text edit (comments and layout survive); None if the
-    file's shape is not the plain block layout this expects (then make the change by hand)."""
-    lines, rm = text.split("\n"), {r.lower() for r in remove}
-    loc = _find(lines, path)
-    if loc is None:
-        if not add:
-            return text
-        if len(path) == 1:
-            end = len(lines)
-            while end and not lines[end - 1].strip():
-                end -= 1
-            lines[end:end] = [f"{path[0]}:", *(f"  - {x}" for x in add)]
-            return "\n".join(lines)
-        par = _find(lines, path[:-1])
-        if par is None:
-            return None
-        ind = " " * next((_ind(lines[i]) for i in range(par[0] + 1, par[2]) if _code(lines[i])), par[1] + 2)
-        lines[par[2]:par[2]] = [f"{ind}{path[-1]}:", *(f"{ind}  - {x}" for x in add)]
-        return "\n".join(lines)
-    i, ind, _ = loc
-    have, stop, flow = _items(lines, loc)
-    if lines[i].split(":", 1)[1].split("#")[0].strip() not in ("", ) and not flow:
-        return None
-    keep = [x for x in have if x.lower() not in rm]
-    new = [a for a in add if a.lower() not in {x.lower() for x in keep}]
-    pad = " " * ind
-    if flow:
-        tail = re.search(r"\]\s*(#.*)$", lines[i])  # a trailing comment survives the rewrite
-        lines[i] = f"{pad}{path[-1]}: [" + ", ".join(f'"{x}"' for x in [*keep, *new]) + "]" + (f" {tail.group(1)}" if tail else "")
-        return "\n".join(lines)
-    body = [ln for ln in lines[i + 1:stop] if not (_code(ln) and _clean(ln.lstrip()[1:]).lower() in rm)]
-    while body and not body[-1].strip():
-        body.pop()
-    if not body and not new:
-        lines[i:stop] = [f"{pad}{path[-1]}: []"]
-    else:
-        lines[i + 1:stop] = [*body, *(f"{pad}  - {x}" for x in new)]
-    return "\n".join(lines)
-
-
-def add_to_list(text: str, key: str, items: list[str]) -> str | None:
-    """`items` appended to `write.push.<key>`."""
-    return edit_list(text, ("write", "push", key), add=items)
-
-
-def policy_entry(text: str) -> str | None:
-    """The repo named by `write.push.policy`, if the policy has one."""
-    lines = text.split("\n")
-    loc = _find(lines, ("write", "push", "policy"))
-    if loc is None:
-        return None
-    m = next((re.match(r"\s*repo:\s*['\"]?([\w./-]+)", lines[i]) for i in range(loc[0], loc[2])
-              if re.match(r"\s*repo:|\s*policy:\s*\{", lines[i])), None)
-    flow = re.search(r"repo:\s*['\"]?([\w./-]+)", lines[loc[0]])
-    return (m or flow).group(1).lower() if (m or flow) else None
-
-
-def set_policy_entry(text: str, repo: str, paths: list[str] = POLICY_PATHS) -> str | None:
-    lines = text.split("\n")
-    if (loc := _find(lines, ("write", "push", "policy"))) is not None:
-        del lines[loc[0]:loc[2]]
-    push = _find(lines, ("write", "push"))
-    if push is None:
-        return None
-    ind = " " * next((_ind(lines[i]) for i in range(push[0] + 1, push[2]) if _code(lines[i])), push[1] + 2)
-    lines[push[2]:push[2]] = [f"{ind}policy:", f"{ind}  repo: {repo}", f"{ind}  paths:", *(f"{ind}    - {x}" for x in paths)]
-    return "\n".join(lines)
-
-
-def remove_policy_entry(text: str) -> str:
-    lines = text.split("\n")
-    if (loc := _find(lines, ("write", "push", "policy"))) is not None:
-        del lines[loc[0]:loc[2]]
-    return "\n".join(lines)
-
-
-def toml_has(text: str, repo: str) -> bool:
-    return any(m.group(1).lower() == repo.lower() for m in re.finditer(r'^\s*name\s*=\s*"([^"]+)"', text, re.M))
-
-
-def toml_add(text: str, repo: str, private: bool) -> str:
-    return text.rstrip("\n") + f'\n\n[[repo]]\nname = "{repo}"\nvisibility = "{"private" if private else "public"}"\n'
-
-
-def placement(text: str, repo: str) -> set[str]:
-    """Which policy lists name the repo: any of allow, critical (write.push.critical), policy, set (the `critical:` set)."""
-    r, out = repo.lower(), set()
-    for tag, path in (("allow", ("write", "push", "allow")), ("critical", ("write", "push", "critical")),
-                      ("set", ("critical",)), ("gate", ("write", "push", "gate"))):
-        if r in [x.lower() for x in read_list(text, path) or []]:
-            out.add(tag)
-    if policy_entry(text) == r:
-        out.add("policy")
+def tree_files(policy: pathlib.Path) -> dict[str, dict]:
+    """repo -> the data of its file, for every file under `repos/` (a file that does not parse is left to `policy validate`)."""
+    out = {}
+    for f in sorted((policy / "repos").glob("*/*.yaml")):
+        data = yaml.safe_load(f.read_text())
+        if isinstance(data, dict):
+            out[f"{f.parent.name}/{f.stem}"] = data
     return out
+
+
+def listed(policy: pathlib.Path) -> dict[str, str]:
+    """repo -> tier for every repo the tree has a file for (`--all`)."""
+    return {n: str(d.get("tier", "")) for n, d in tree_files(policy).items()}
+
+
+def policy_plan(policy: pathlib.Path, repo: str, profile: str, demote: bool = False, private: bool = False) -> tuple[dict | None, list[str]]:
+    """(the repo file's new data, what changes). None: the file is already right. A repo has one tier: a change of
+    tier keeps the keys the new tier shares and drops the rest (said in the notes)."""
+    r, notes = repo.lower(), []
+    have = tree_files(policy).get(r)
+    model = TIERS[profile]
+    if have is not None and have.get("tier") == profile:
+        new = dict(have)
+    else:
+        keep = {k: v for k, v in (have or {}).items() if k in _fields(model) and k not in ("schema", "tier")}
+        new = {"schema": 1, "tier": profile, **keep}
+        lost = sorted(set(have or {}) - set(new))
+        notes.append(f"{r} -> tier {profile}" + (f" (was {have.get('tier')}; dropped: {', '.join(lost)})" if lost else ""))
+        if demote and have and have.get("tier") == "critical":
+            notes.append(f"{r} demoted: its hardening block is gone, the daily sweep no longer checks it")
+    if profile == "critical" and not new.get("hardening"):
+        new["hardening"] = {"visibility": "private" if private else "public"}
+        notes.append(f"{r} -> hardening.visibility (fill in `checks` once the repo has CI)")
+    if private and "standing" not in new:
+        try:
+            d = PolicySet.load(policy).decide(r, Level.STANDING)
+        except TreeError:
+            d = None
+        if d is None or (not d.allowed and d.code != Code.DENIED):  # a private repo has no anonymous read: the agent can read it only if the policy says so
+            new["standing"] = True
+            notes.append(f"{r} -> standing: true (private)")
+    try:
+        _FILE.validate_python(new)
+    except ValidationError as e:
+        raise SystemExit(f"{r}: the file this would write is invalid: {e.errors()[0]['msg']}") from None
+    return (new if new != have else None), notes
 
 
 ROLES = ("Pusher", "Reader")  # the Apps a repo is added to by hand
@@ -405,12 +319,12 @@ def make_fork(call: Call, login: str, upstream: str, dest: str | None, apply: bo
 _SECRET = re.compile(r"secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_]|secrets:\s*inherit")
 
 
-def static_names(text: str, repo: str) -> list[str]:
-    """Workflow files the policy lists as static for `repo` (`write.push.static_workflows`); ponytail: any file name in
-    the block counts, whichever repo it sits under, since the broker re-checks per repo at mint."""
-    lines = text.split("\n")
-    loc = _find(lines, ("write", "push", "static_workflows"))
-    return re.findall(r"[\w.-]+\.ya?ml", "\n".join(lines[loc[0]:loc[2]])) if loc else []
+def static_names(policy: pathlib.Path, repo: str) -> list[str]:
+    """Workflow files the tree lists as static for `repo` (its `static_workflows`)."""
+    try:
+        return PolicySet.load(policy).static_workflows(repo)
+    except TreeError:
+        return []
 
 
 def ci_findings(call: Call, repo: str, static: list[str] = ()) -> list[str]:
@@ -481,7 +395,7 @@ class Onboard:
         want = rulesets_for(profile=profile)
         drift = [d for w in want for d in ruleset_diff(w, full.get(w["name"]))]
         if profile == "gate":
-            self.say(f"  note {repo}: no rulesets are written (gate profile): the git gate enforces ta/** (write.push.gate). "
+            self.say(f"  note {repo}: no rulesets are written (gate profile): the git gate enforces ta/** (tier gate). "
                      "Nothing at GitHub stops a push if the gate is bypassed.")
         if foreign := sorted(set(have) - set(managed(profile))):
             self.say(f"  note {repo}: rulesets not managed here, left alone: {', '.join(foreign)}")
@@ -520,71 +434,24 @@ class Onboard:
         return True
 
 
-def policy_plan(text: str, repo: str, profile: str, tomltext: str, demote: bool = False,
-                private: bool = False) -> tuple[str | None, str | None, list[str]]:
-    """(new broker.yaml text, new critical.toml text, what changes) for one repo under its profile. A None text means
-    "not editable here: make the change by hand"; the third item says what."""
-    r, notes = repo.lower(), []
-    new, newtoml = text, tomltext
-    where = placement(text, r)
-    if profile == "policy":
-        if "policy" not in where:
-            new = set_policy_entry(new, r)
-            notes.append(f"{r} -> write.push.policy {POLICY_PATHS}")
-    elif profile == "gate":
-        if "gate" not in where:
-            new = edit_list(new, ("write", "push", "gate"), add=[r]) if new is not None else None
-            notes.append(f"{r} -> write.push.gate")
-    elif profile == "critical":
-        for tag, path in (("critical", ("write", "push", "critical")), ("set", ("critical",))):
-            if tag not in where:
-                new = edit_list(new, path, add=[r]) if new is not None else None
-                notes.append(f"{r} -> {'.'.join(path)}")
-        if "allow" in where:
-            new = edit_list(new, ("write", "push", "allow"), remove=[r]) if new is not None else None
-            notes.append(f"{r} leaves write.push.allow (a critical repo is listed under critical only)")
-        if not toml_has(tomltext, r):
-            newtoml = toml_add(tomltext, r, False)  # visibility fixed by the caller
-            notes.append(f"{r} -> hardening/critical.toml")
-    else:
-        if "allow" not in where:
-            new = edit_list(new, ("write", "push", "allow"), add=[r]) if new is not None else None
-            notes.append(f"{r} -> write.push.allow")
-        if demote and "critical" in where:
-            new = edit_list(new, ("write", "push", "critical"), remove=[r]) if new is not None else None
-            new = edit_list(new, ("critical",), remove=[r]) if new is not None else None
-            notes.append(f"{r} demoted: removed from write.push.critical and critical (remove its hardening/critical.toml block by hand)")
-    if private and new is not None and (have := read_list(new, ("read", "standing", "allow"))) is not None \
-            and r not in {x.lower() for x in have} and r not in {x.lower() for x in read_list(new, ("read", "standing", "deny")) or []}:
-        # a private repo has no anonymous read: the agent can only read it if the policy lists it (public repos need no entry)
-        new = edit_list(new, ("read", "standing", "allow"), add=[r])
-        notes.append(f"{r} -> read.standing.allow (private)")
-    return new, newtoml, notes
-
-
 def draft(policy: pathlib.Path, plan: dict[str, str], record: dict[str, str] | None = None, login: str = "",
           run: Callable[..., object] = subprocess.run, private: dict[str, bool] | None = None,
           demote: bool = False) -> str | None:
-    """Edit the policy (and critical.toml) on a branch and commit it; the branch name, or None if nothing changes.
+    """Write the repo files on a branch and commit them; the branch name, or None if nothing changes.
     Re-running is safe: a branch of the same name is switched to and reused (its edit is kept, only a difference is committed)."""
-    tpath = policy.parent.parent / "hardening" / "critical.toml"
     cwd = str(policy.parent)
 
-    def edit() -> tuple[str, str, str, str, list[str]]:
-        text = policy.read_text()
-        toml = tpath.read_text() if tpath.exists() else ""
-        new, newtoml, notes = text, toml, []
+    def edit() -> tuple[dict[str, dict], list[str]]:
+        files, notes = {}, []
         for repo, profile in plan.items():
-            if profile == "critical" and tpath.exists() and not toml_has(newtoml, repo):
-                newtoml = toml_add(newtoml, repo, (private or {}).get(repo, False))
-            edited, _, n = policy_plan(new, repo, profile, newtoml, demote, (private or {}).get(repo, False))
-            if edited is None:
-                raise SystemExit(f"cannot edit {policy} safely for {repo}: make these changes by hand: " + "; ".join(n or [repo]))
-            new, notes = edited, notes + [x for x in n if "hardening/critical.toml" not in x or not tpath.exists()]
-        return text, toml, new, newtoml, notes
+            data, n = policy_plan(policy, repo, profile, demote, (private or {}).get(repo, False))
+            if data is not None:
+                files[f"repos/{repo}.yaml"] = data
+                notes += n
+        return files, notes
 
-    text, toml, new, newtoml, notes = edit()
-    if new == text and newtoml == toml:
+    files, notes = edit()
+    if not files:
         return None
     repos = list(plan)
     branch = "repo-onboard/" + re.sub(r"[^a-z0-9]+", "-", "-".join(repos).lower())[:40].strip("-")
@@ -592,22 +459,19 @@ def draft(policy: pathlib.Path, plan: dict[str, str], record: dict[str, str] | N
                          capture_output=True, text=True, check=False), "returncode", 1) == 0
     run(["git", "switch", branch] if exists else ["git", "switch", "-c", branch], cwd=cwd, check=True)
     if exists:  # reuse: the branch may already hold this edit
-        text, toml, new, newtoml, notes = edit()
-        if new == text and newtoml == toml:
+        files, notes = edit()
+        if not files:
             print(f"Branch {branch} already holds this policy edit: reusing it.")
             return branch
-    files = [str(policy)]
-    policy.write_text(new)
-    if newtoml != toml:
-        tpath.write_text(newtoml)
-        files.append(str(tpath))
+    write_tree(files, policy)
+    paths = [str(policy / rel) for rel in files]
     body = "\n".join(f"- {record[r]}" for r in repos if record and r in record)
     msg = (f"policy: onboard {', '.join(repos)} for agent pushes\n\nVerified by tools/repo_onboard.py"
            + (f" as {login}" if login else "") + f" on {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())}:\n{body}\n"
            + "".join(f"- policy: {n}\n" for n in notes)
-           + "Listing a repo here is the attestation: the broker accepts its hidden bypass lists only because it is named.")
-    run(["git", "add", *files], cwd=cwd, check=True)
-    run(["git", "commit", "-m", msg, "--", *files], cwd=cwd, check=True)
+           + "Having a file here is the attestation: the broker accepts a repo's hidden bypass lists only because it is named.")
+    run(["git", "add", *paths], cwd=cwd, check=True)
+    run(["git", "commit", "-m", msg, "--", *paths], cwd=cwd, check=True)
     return branch
 
 
@@ -623,16 +487,6 @@ def policy_remote(policy: pathlib.Path, env: dict[str, str] | None = None, run: 
     return m.group(1).lower() if m else ""
 
 
-def listed(text: str) -> dict[str, str]:
-    """repo -> profile for every repo the policy lists (`--all`)."""
-    out = {r.lower(): "standard" for r in read_list(text, ("write", "push", "allow")) or []}
-    out.update({r.lower(): "critical" for r in read_list(text, ("write", "push", "critical")) or []})
-    out.update({r.lower(): "gate" for r in read_list(text, ("write", "push", "gate")) or []})
-    if (pr := policy_entry(text)):
-        out[pr] = "policy"
-    return out
-
-
 def main(argv: list[str], call: Call | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("repos", nargs="*", metavar="OWNER/REPO")
@@ -640,26 +494,28 @@ def main(argv: list[str], call: Call | None = None) -> int:
                    help="onboard your fork of the one repo given (created or adopted; org and name optional)")
     p.add_argument("--critical", action="store_true", help="the critical profile (D20, A11)")
     p.add_argument("--gate", action="store_true",
-                   help="list it under write.push.gate; no rulesets are written, the controller's git gate enforces ta/** "
+                   help="tier gate: no rulesets are written, the controller's git gate enforces ta/** "
                         "(ta-git-gate). Implied for a private repo; allowed on any repo")
     p.add_argument("--standard", action="store_true",
                    help="rulesets and the token in the workspace, even for a private repo (needs a plan with rulesets)")
     p.add_argument("--demote", action="store_true", help="allow a critical repo to go back to the standard profile")
-    p.add_argument("--all", action="store_true", help="reconcile every repo the policy lists (at most 20)")
+    p.add_argument("--all", action="store_true", help="reconcile every repo the tree has a file for (at most 20)")
     p.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
     p.add_argument("--pr", action="store_true", help="with --apply: push the branch and open the pull request")
-    p.add_argument("--policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml")
+    p.add_argument("--policy", type=pathlib.Path, default=ROOT / "policy", help="the policy tree")
     a = p.parse_args(argv)
-    text = a.policy.read_text() if a.policy.exists() else ""
-    tpath = a.policy.parent.parent / "hardening" / "critical.toml"
-    toml = tpath.read_text() if tpath.exists() else ""
+    try:
+        PolicySet.load(a.policy)
+    except TreeError as e:
+        print(f"{a.policy} does not load (fix it first, `policy validate`): {e}", file=sys.stderr)
+        return 2
     if a.all:
         if a.repos or a.fork is not None or a.critical or a.gate or a.standard:
             print("--all takes no repos, --fork, --critical, --gate or --standard", file=sys.stderr)
             return 2
-        a.repos = list(listed(text))
+        a.repos = list(listed(a.policy))
         if not a.repos:
-            print(f"{a.policy.name} lists no repos", file=sys.stderr)
+            print(f"{a.policy.name}/ has no repo files", file=sys.stderr)
             return 2
         if len(a.repos) > MAX_ALL:
             print(f"--all reconciles at most {MAX_ALL} repos per run ({len(a.repos)} listed): name some explicitly", file=sys.stderr)
@@ -701,8 +557,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
             return 0
         a.repos = [fk]
     own = policy_remote(a.policy)
-    kinds = listed(text)
-    crit_set = {r.lower() for r in read_list(text, ("critical",)) or []}
+    kinds = listed(a.policy)
     plan: dict[str, str] = {}
     for r in (x.lower() for x in a.repos):
         if r == own:
@@ -711,9 +566,9 @@ def main(argv: list[str], call: Call | None = None) -> int:
                 return 2
             plan[r] = "policy"
         elif a.gate:
-            if kinds.get(r) in ("standard", "critical") or r in crit_set or toml_has(toml, r):
-                print(f"  FAIL {r}: it is already listed for token pushes (allow or critical): a repo is token-served or gate-served, "
-                      "not both. Remove it from that list first", file=sys.stderr)
+            if kinds.get(r) in ("standard", "critical"):
+                print(f"  FAIL {r}: it already has a {kinds[r]} file (token pushes): a repo has one tier, token-served or gate-served. "
+                      "Delete that file first", file=sys.stderr)
                 return 1
             plan[r] = "gate"
         elif a.critical:
@@ -722,10 +577,10 @@ def main(argv: list[str], call: Call | None = None) -> int:
             plan[r] = kinds[r]
         elif kinds.get(r) == "gate":
             if a.standard:
-                print(f"  FAIL {r}: it is a gate repo: remove it from write.push.gate before onboarding it as standard", file=sys.stderr)
+                print(f"  FAIL {r}: it is a gate repo: delete its file before onboarding it as standard", file=sys.stderr)
                 return 1
             plan[r] = "gate"  # already gate-served: reconcile it as that
-        elif kinds.get(r) == "critical" or r in crit_set or toml_has(toml, r):
+        elif kinds.get(r) == "critical":
             if a.demote:
                 plan[r] = "standard"
             else:
@@ -734,12 +589,12 @@ def main(argv: list[str], call: Call | None = None) -> int:
                 return 1
         else:
             plan[r] = "standard" if a.standard or kinds.get(r) == "standard" else "auto"  # auto: by visibility, once the repo is read
-    run.static = {r: static_names(text, r) for r in plan}
+    run.static = {r: static_names(a.policy, r) for r in plan}
     good = {r: run.profile.get(r.lower(), pf) for r, pf in plan.items() if run.one(r, pf)}
     if not good:
         return 1
     drift = [r for r in good if run.drift.get(r)]
-    newly = [r for r, pf in good.items() if policy_plan(text, r, pf, toml, a.demote, run.private.get(r, False))[2]]  # repos this run puts in the policy: the new ones need installs
+    newly = [r for r, pf in good.items() if policy_plan(a.policy, r, pf, a.demote, run.private.get(r, False))[1]]  # repos this run puts in the policy: the new ones need installs
     pending = None
     try:
         pending = draft(a.policy, good, run.record, me["login"], private=run.private, demote=a.demote) if a.apply else None
@@ -747,13 +602,11 @@ def main(argv: list[str], call: Call | None = None) -> int:
         print(e, file=sys.stderr)
         return 1
     if not a.apply:
-        new_text = text
         for r, pf in good.items():
-            edited, _, n = policy_plan(new_text, r, pf, toml, a.demote, run.private.get(r, False))
+            _, n = policy_plan(a.policy, r, pf, a.demote, run.private.get(r, False))
             if n:
                 drift.append(r)
                 print(f"  policy: {'; '.join(n)}")
-            new_text = edited or new_text
         failed = len(good) != len(plan)
         if not drift:
             print("Nothing to change.")
@@ -763,7 +616,7 @@ def main(argv: list[str], call: Call | None = None) -> int:
             print("Re-run with --apply to make these changes and draft the policy commit.")
         return 1 if failed else (3 if drift else 0)
     if pending is None:
-        print("The policy already lists these repos in the right place: no commit.")
+        print("The policy tree already has these repos right: no commit.")
     else:
         print(f"Policy edit on branch {pending}: {', '.join(good)}.")
         steps = manual_steps(by_hand(run, newly))

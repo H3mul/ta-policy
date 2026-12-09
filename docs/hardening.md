@@ -3,7 +3,7 @@
 A repository is **critical** when whoever can change it can widen what an agent may do: the policy
 repo (the broker policy and, later, workflows and apps), the engine repo that builds the
 images the pods run, and the Flux repo that defines the cluster. They are listed in
-`hardening/critical.toml`. `tools/sweep.py` checks each condition below every day; a failure opens
+the `hardening` block of each `critical` repo file under `policy/repos/`. `tools/sweep.py` checks each condition below every day; a failure opens
 or updates the issue **Hardening drift** here, and the scheduled run fails so GitHub notifies you.
 
 The sweep only reads. `python3 tools/sweep.py --fix-commands` prints the `gh api` commands that would
@@ -11,7 +11,7 @@ repair what it found; you run them.
 
 ## Conditions
 
-The **administrator** is the repo owner unless `[admin] login` in `hardening/critical.toml` says otherwise. In the cluster it is the first operator in `TG_OPERATOR_GITHUB_USERS` (Flux `TA_ADMIN`), and the broker's `status` prints it.
+The **administrator** is the repo owner unless the repo's `hardening.admin` says otherwise. In the cluster it is the first operator in `TG_OPERATOR_GITHUB_USERS` (Flux `TA_ADMIN`), and the broker's `status` prints it.
 
 | Check | Required | Why |
 |---|---|---|
@@ -60,7 +60,7 @@ The list below is the same set in full, for the repo owner (`r` is each critical
     gh api -X PUT repos/$r/interaction-limits -f limit=collaborators_only -f expiry=six_months
 
     # every repo: only GitHub's own actions plus the third-party patterns the policy lists (`allowed_actions` in
-    # critical.toml; none for ta-policy, `renovatebot/github-action@*` for the Flux repo). The sweep also reads each
+    # the repo's `hardening` block; none for ta-policy, `renovatebot/github-action@*` for the Flux repo). The sweep also reads each
     # repo's workflows and fails on a `uses:` the list would block, so a new action is a reviewed policy change first.
     gh api -X PUT repos/$r/actions/permissions -F enabled=true -f allowed_actions=selected
     gh api -X PUT repos/$r/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false \

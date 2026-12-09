@@ -18,17 +18,27 @@ jobs:
           path: head
           ref: ${{ github.event.pull_request.head.sha }}
           repository: ${{ github.event.pull_request.head.repo.full_name }}
-      - name: Lint the broker policy
-        # The broker's own loader, pinned to a terracotta-army commit (bump it with the broker image).
-        # It reads head/deploy/broker.yaml as data; the PR cannot change the checker.
-        env:
-          BROKER_REF: 91b2bb3c812a51ce4196a02daa7f2d99fc3aaa54  # v0.2.0
+      - name: Install the pinned engine
+        # The broker's own loader and models, pinned by ENGINE_REF (a terracotta-army tag or commit; bump it with the broker image).
+        # ENGINE_REF is read from the BASE checkout: a PR cannot change the checker that judges it.
         run: |
           python3 -m venv v
-          v/bin/pip install -q "terracotta-general @ git+https://github.com/H3mul/terracotta-army@${BROKER_REF}#subdirectory=general"
-          v/bin/terracotta-general policy check head/deploy/broker.yaml
+          v/bin/pip install -q "terracotta-general @ git+https://github.com/H3mul/terracotta-army@$(cat base/ENGINE_REF)#subdirectory=general"
+      - name: Validate the policy tree (every file, then the invariants across them)
+        run: v/bin/terracotta-general policy validate head/policy
+      - name: Schemas are current (schema/ is generated from the engine's models)
+        run: |
+          v/bin/terracotta-general policy schema "$RUNNER_TEMP/schema"
+          diff -r "$RUNNER_TEMP/schema" head/schema
+      - name: Generated key reference is current (docs/policy/ comes from schema/)
+        run: |
+          v/bin/pip install -q json-schema-for-humans==1.5.1
+          PATH="$PWD/v/bin:$PATH" base/tools/gen_docs.sh "$RUNNER_TEMP/docs" head/schema
+          diff -r "$RUNNER_TEMP/docs" head/docs/policy
+      - name: Every policy file starts with its schema comment
+        run: python3 base/tools/lint_headers.py head/policy
       - name: Outcome code names only repo-onboarded repos
-        run: cd head && python3 ../base/tools/outcome.py --policy deploy/broker.yaml
+        run: cd head && ../v/bin/terracotta-general policy outcome policy workflows apps
       - name: agent-paths (PRs from ta/** may touch only the agent-writable paths)
         if: startsWith(github.event.pull_request.head.ref, 'ta/')
         env:
@@ -38,4 +48,4 @@ jobs:
         run: |
           cd base
           git fetch -q origin "pull/${PR}/head"
-          python3 tools/agent_paths.py --policy deploy/broker.yaml "$BASE_SHA" "$HEAD_SHA"
+          ../v/bin/terracotta-general policy agent-paths policy "$BASE_SHA" "$HEAD_SHA"

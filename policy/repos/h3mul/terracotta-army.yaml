@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../schema/repo.schema.json
+schema: 1
+tier: critical
+hardening:
+  visibility: public
+  checks:
+  - general
+  - secrets
+  - integration
+  environments:
+  - release
+  allowed_actions:
+  - astral-sh/setup-uv@*
+  - docker/build-push-action@*
+  - docker/login-action@*
+  - docker/setup-buildx-action@*
+  - gitleaks/gitleaks-action@*
+  - sigstore/cosign-installer@*

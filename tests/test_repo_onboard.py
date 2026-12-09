@@ -41,16 +41,27 @@ class Fake:
         return 404, {}
 
 
-POLICY = """read:
-  implied: true
-write:
-  # note
-  deny: ["h3mul/ta-policy"]
-  push:
-    ci_read: true
-limits:
-  mints_per_day: 60
-"""
+ROOT_YAML = ("schema: 1\ngate: {defaults: {refs: [ta/**], protected: [$default], force: false, delete: false}}\n"
+             "read: {standing: {allow: [h3mul/terracotta-army], deny: [h3mul/secret]}}\n")
+
+
+def make_tree(d, **repos) -> pathlib.Path:
+    """`policy/` in directory `d`: the root and one file per `owner/name=tier-and-keys` text."""
+    pol = pathlib.Path(d, "policy")
+    (pol / "repos").mkdir(parents=True)
+    (pol / "broker.yaml").write_text(ROOT_YAML)
+    for name, text in repos.items():
+        f = pol / "repos" / f"{name.replace('__', '/')}.yaml"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("schema: 1\n" + text)
+    return pol
+
+
+def git_in(d):
+    git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
+    git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
+    git("add", "."), git("commit", "-qm", "init")
+    return git
 
 
 class Forks(unittest.TestCase):
@@ -155,22 +166,6 @@ class Rulesets(unittest.TestCase):
         self.assertIn("tags", onboard.confined(hidden))
 
 
-class Edit(unittest.TestCase):
-    def test_starts_the_list_under_push_and_keeps_the_rest(self):
-        t = onboard.add_to_list(POLICY, "allow", ["h3mul/x"])
-        self.assertIn("    ci_read: true\n    allow:\n      - h3mul/x\nlimits:", t)
-        self.assertIn("# note", t)
-
-    def test_appends_to_block_and_flow_lists(self):
-        t = onboard.add_to_list(POLICY, "allow", ["a/b"])
-        self.assertIn("      - a/b\n      - c/d\n", onboard.add_to_list(t, "allow", ["c/d"]))
-        flow = POLICY.replace("    ci_read: true\n", "    allow: [a/b]\n")
-        self.assertIn('allow: ["a/b", "c/d"]', onboard.add_to_list(flow, "allow", ["c/d"]))
-
-    def test_an_unknown_shape_is_left_alone(self):
-        self.assertIsNone(onboard.add_to_list("read: {}\n", "allow", ["a/b"]))
-
-
 class Run(unittest.TestCase):
     def test_dry_run_reads_and_changes_nothing(self):
         f, out = Fake(), []
@@ -219,16 +214,15 @@ class Run(unittest.TestCase):
         import contextlib
         import io
         with tempfile.TemporaryDirectory() as d:
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text(POLICY)
+            pol = make_tree(d)
             argv = ["H3mul/x", "--policy", str(pol)]
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                self.assertEqual(onboard.main(argv, call=Fake()), 3)  # not yet in the policy
+                self.assertEqual(onboard.main(argv, call=Fake()), 3)  # no file for it yet
             self.assertIn("https://github.com/settings/installations", out.getvalue())
             self.assertIn("Pusher App: H3mul/x", out.getvalue())
-            pol.write_text(POLICY.replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
+            (pol / "repos/h3mul").mkdir()
+            (pol / "repos/h3mul/x.yaml").write_text("schema: 1\ntier: standard\n")
             f = Fake()
             onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
             out = io.StringIO()
@@ -236,109 +230,108 @@ class Run(unittest.TestCase):
                 self.assertEqual(onboard.main(argv, call=f), 0)  # already onboarded and converged
             self.assertNotIn("Manual step", out.getvalue())  # a clean repo gets no prompt
 
+    def test_a_tree_that_does_not_load_stops_before_any_call(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = make_tree(d, h3mul__bad="tier: nonsense\n")
+            f = Fake()
+            self.assertEqual(onboard.main(["h3mul/x", "--policy", str(pol)], call=f), 2)
+            self.assertEqual(f.calls, [])
+
 
 class PrivateReads(unittest.TestCase):
-    """A private repo has no anonymous read, so onboarding it also lists it under read.standing.allow."""
-    TEXT = ('read:\n  standing:\n    allow: ["${TA_ADMIN,,}/terracotta-army"]\n    deny: ["h3mul/secret"]\nwrite:\n  push:\n    allow:\n      - h3mul/containers\n')
+    """A private repo has no anonymous read, so onboarding it also gives its file `standing: true`."""
 
-    def plan(self, repo, profile="standard", private=True, text=None):
-        return onboard.policy_plan(text or self.TEXT, repo, profile, "", False, private)
+    def plan(self, repo, profile="standard", private=True, **files):
+        with tempfile.TemporaryDirectory() as d:
+            return onboard.policy_plan(make_tree(d, **files), repo, profile, False, private)
 
-    def test_a_private_repo_is_added_to_standing_read(self):
-        new, _, notes = self.plan("h3mul/openspec", "gate")
-        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")), ["${TA_ADMIN,,}/terracotta-army", "h3mul/openspec"])
-        self.assertIn("h3mul/openspec -> read.standing.allow (private)", notes)
+    def test_a_private_repo_gets_standing_read(self):
+        new, notes = self.plan("h3mul/openspec", "gate")
+        self.assertIs(new["standing"], True)
+        self.assertIn("h3mul/openspec -> standing: true (private)", notes)
 
     def test_a_public_repo_needs_no_read_entry(self):
-        new, _, notes = self.plan("h3mul/containers2", private=False)
-        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")), ["${TA_ADMIN,,}/terracotta-army"])
-        self.assertFalse([n for n in notes if "read.standing" in n])
+        new, notes = self.plan("h3mul/containers2", private=False)
+        self.assertNotIn("standing", new)
+        self.assertFalse([n for n in notes if "standing" in n])
 
-    def test_already_listed_or_denied_is_left_alone(self):
-        text = self.TEXT.replace('"${TA_ADMIN,,}/terracotta-army"', '"${TA_ADMIN,,}/terracotta-army", "h3mul/openspec"')
-        self.assertFalse([n for n in self.plan("h3mul/openspec", text=text)[2] if "read.standing" in n])
-        new, _, notes = self.plan("h3mul/secret")  # deny wins: never widened by onboarding
-        self.assertNotIn("h3mul/secret", onboard.read_list(new, ("read", "standing", "allow")))
-        self.assertFalse([n for n in notes if "read.standing" in n])
+    def test_already_readable_or_denied_is_left_alone(self):
+        new, notes = self.plan("h3mul/terracotta-army")  # the root already lists it
+        self.assertNotIn("standing", new)
+        new, notes = self.plan("h3mul/secret")  # deny wins: never widened by onboarding
+        self.assertNotIn("standing", new)
+        self.assertFalse([n for n in notes if "standing" in n])
 
-    def test_the_real_policy_shape_is_editable(self):
-        text = (HERE / "deploy" / "broker.yaml").read_text()
-        new, _, notes = onboard.policy_plan(text, "h3mul/some-private", "gate", "", False, True)
-        self.assertIsNotNone(new)
-        self.assertEqual(onboard.read_list(new, ("read", "standing", "allow")),
-                         [*onboard.read_list(text, ("read", "standing", "allow")), "h3mul/some-private"])
-        self.assertIn('"${TA_ADMIN,,}/terracotta-army"', new)  # the substitution syntax is not split on its commas
-        self.assertIn("# ta-policy: so the agent can propose changes", new)  # the comment on the list line survives
-        self.assertIn("h3mul/some-private", onboard.read_list(new, ("write", "push", "gate")))
+    def test_the_real_tree_is_extended_by_a_valid_file(self):
+        new, notes = onboard.policy_plan(HERE / "policy", "h3mul/some-private", "gate", False, True)
+        self.assertEqual(new, {"schema": 1, "tier": "gate", "standing": True})
 
 
 class Draft(unittest.TestCase):
-    def test_commits_one_edit_on_a_new_branch(self):
+    def repo(self, d, **files):
+        pol = make_tree(d, **files)
+        return git_in(d), pol
+
+    def test_commits_one_file_on_a_new_branch(self):
         with tempfile.TemporaryDirectory() as d:
-            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
-            git("init", "-q", "-b", "main")
-            git("config", "user.email", "t@t")
-            git("config", "user.name", "t")
-            pol = pathlib.Path(d, "broker.yaml")
-            pol.write_text(POLICY)
-            git("add", "."), git("commit", "-qm", "init")
+            git, pol = self.repo(d)
             branch = onboard.draft(pol, {"h3mul/x": "standard"}, {"h3mul/x": "h3mul/x (id 7): verified"}, "h3mul")
             self.assertEqual(branch, "repo-onboard/h3mul-x")
             self.assertEqual(git("branch", "--show-current").strip(), branch)
             self.assertIn("h3mul/x (id 7): verified", git("show", "HEAD"))
-            self.assertIn("- h3mul/x", pol.read_text())
-
-
-    def repo(self, d, text):
-        git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
-        git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
-        pol = pathlib.Path(d, "broker.yaml")
-        pol.write_text(text)
-        git("add", "."), git("commit", "-qm", "init")
-        return git, pol
+            text = (pol / "repos/h3mul/x.yaml").read_text()
+            self.assertIn("tier: standard", text)
+            self.assertTrue(text.startswith("# yaml-language-server: $schema=../../../schema/repo.schema.json"))
+            self.assertIn("policy/repos/h3mul/x.yaml", git("show", "--stat", "HEAD"))
 
     def test_rerunning_reuses_the_branch_and_does_not_commit_twice(self):
         with tempfile.TemporaryDirectory() as d:
-            git, pol = self.repo(d, PrivateReads.TEXT)
+            git, pol = self.repo(d)
             plan = {"h3mul/x": "standard"}
             first = onboard.draft(pol, plan, {}, "h3mul")
             git("switch", "-q", "main")  # the operator is back on main; the branch still exists
-            again = onboard.draft(pol, plan, {}, "h3mul")  # used to die: "a branch named ... already exists"
+            again = onboard.draft(pol, plan, {}, "h3mul")
             self.assertEqual(again, first)
             self.assertEqual(git("branch", "--show-current").strip(), first)
             self.assertEqual(git("rev-list", "--count", "main.." + first).strip(), "1")  # still one commit
-            self.assertIn("- h3mul/x", pol.read_text())
 
     def test_a_reused_branch_gets_only_the_difference_committed_on_top(self):
         with tempfile.TemporaryDirectory() as d:
-            git, pol = self.repo(d, PrivateReads.TEXT)
+            git, pol = self.repo(d)
             plan = {"h3mul/x": "standard"}
             first = onboard.draft(pol, plan, {}, "h3mul", private={"h3mul/x": False})
             git("switch", "-q", "main")
             self.assertEqual(onboard.draft(pol, plan, {}, "h3mul", private={"h3mul/x": True}), first)  # now known private
             self.assertEqual(git("rev-list", "--count", "main.." + first).strip(), "2")
-            self.assertIn("h3mul/x", onboard.read_list(pol.read_text(), ("read", "standing", "allow")))
+            self.assertIn("standing: true", (pol / "repos/h3mul/x.yaml").read_text())
 
     def test_nothing_to_change_makes_no_branch(self):
         with tempfile.TemporaryDirectory() as d:
-            git, pol = self.repo(d, PrivateReads.TEXT)
-            onboard.draft(pol, {"h3mul/containers": "standard"}, {}, "h3mul")  # already listed in TEXT
+            git, pol = self.repo(d, h3mul__containers="tier: standard\n")
+            self.assertIsNone(onboard.draft(pol, {"h3mul/containers": "standard"}, {}, "h3mul"))
             self.assertEqual(git("branch", "--show-current").strip(), "main")
 
-class GateProfile(unittest.TestCase):
-    """ta-git-gate 5.5: a private repo with no rulesets: Apps installed, listed under write.push.gate, nothing else written."""
-
-    def run_main(self, text, *args, fake=None):
+    def test_a_file_the_models_refuse_is_not_written(self):
         with tempfile.TemporaryDirectory() as d:
-            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
-            git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text(text)
-            git("add", "."), git("commit", "-qm", "init"), git("switch", "-q", "-c", "work")
+            git, pol = self.repo(d, h3mul__x="tier: standard\nbogus: 1\n")  # the tree itself is invalid, so the plan for a changed tier would carry nothing bad
+            with self.assertRaises(SystemExit):
+                onboard.policy_plan(pol, "h3mul/x", "standard")  # re-validated: `bogus` is not a key
+
+
+class GateProfile(unittest.TestCase):
+    """ta-git-gate 5.5: a private repo with no rulesets: Apps installed, tier gate, nothing else written."""
+
+    def run_main(self, *args, fake=None, **files):
+        with tempfile.TemporaryDirectory() as d:
+            pol = make_tree(d, **files)
+            git = git_in(d)
+            git("switch", "-q", "-c", "work")
             f = fake or Fake(private=True)
             rc = onboard.main(["h3mul/x", "--policy", str(pol), *args], call=f)
-            return rc, f, pol.read_text()
+            written = (pol / "repos/h3mul/x.yaml").read_text() if (pol / "repos/h3mul/x.yaml").exists() else None
+            from terracotta_general.policy_tree import PolicySet
+            eligible = PolicySet.load(pol).gate_eligible("h3mul/x").allowed
+            return rc, f, written, eligible
 
     def test_apply_installs_the_apps_and_writes_no_rulesets(self):
         f, out = Fake(private=True), []
@@ -357,46 +350,32 @@ class GateProfile(unittest.TestCase):
         self.assertEqual(f.rulesets, [])
         self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])
 
-    def test_the_entry_goes_under_write_push_gate_only(self):
-        new, _toml, notes = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
-        self.assertEqual(onboard.read_list(new, ("write", "push", "gate")), ["h3mul/x"])
-        self.assertIsNone(onboard.read_list(new, ("write", "push", "allow")))
-        self.assertIsNone(onboard.read_list(new, ("critical",)))
-        self.assertEqual(notes, ["h3mul/x -> write.push.gate"])
-        again, _, none = onboard.policy_plan(new, "h3mul/x", "gate", "")
-        self.assertEqual((again, none), (new, []))
+    def test_the_file_is_tier_gate_and_only_that(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = make_tree(d)
+            new, notes = onboard.policy_plan(pol, "h3mul/x", "gate")
+            self.assertEqual(new, {"schema": 1, "tier": "gate"})
+            self.assertEqual(notes, ["h3mul/x -> tier gate"])
+            onboard.write_tree({"repos/h3mul/x.yaml": new}, pol)
+            self.assertEqual(onboard.policy_plan(pol, "h3mul/x", "gate"), (None, []))
+            self.assertEqual(onboard.listed(pol), {"h3mul/x": "gate"})
 
-    def test_listed_and_placement_know_gate_repos(self):
-        new, _, _ = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
-        self.assertEqual(onboard.listed(new), {"h3mul/x": "gate"})
-        self.assertEqual(onboard.placement(new, "H3mul/X"), {"gate"})
-
-    def test_main_dry_run_then_apply_commits_the_policy_edit(self):
-        rc, f, text = self.run_main(POLICY, "--gate")
-        self.assertEqual((rc, text), (3, POLICY))                      # drift: the repo is not listed yet; nothing written
-        rc, f, text = self.run_main(POLICY, "--gate", "--apply")
+    def test_main_dry_run_then_apply_writes_the_file_and_the_broker_loader_accepts_it(self):
+        rc, f, written, eligible = self.run_main("--gate")
+        self.assertEqual((rc, written, eligible), (3, None, False))  # drift: no file yet; nothing written
+        rc, f, written, eligible = self.run_main("--gate", "--apply")
         self.assertEqual(rc, 0)
-        self.assertIn("- h3mul/x", text)
+        self.assertIn("tier: gate", written)
+        self.assertTrue(eligible)  # the engine's own loader and decision
         self.assertEqual(f.rulesets, [])
 
-    def test_gate_excludes_the_other_profiles_and_listed_repos(self):
+    def test_gate_excludes_the_other_profiles_and_files_of_another_tier(self):
         for flag in ("--critical", "--demote"):
-            self.assertEqual(self.run_main(POLICY, "--gate", flag)[0], 2)
-        listed_allow = POLICY.replace("  push:\n", "  push:\n    allow: [h3mul/x]\n")
-        self.assertEqual(self.run_main(listed_allow, "--gate", "--apply")[0], 1)
-        in_gate = POLICY.replace("  push:\n", "  push:\n    gate: [h3mul/x]\n")
-        self.assertEqual(self.run_main(in_gate, "--apply")[0], 0)       # a gate repo is reconciled as gate without the flag
-        self.assertEqual(self.run_main(in_gate, "--standard")[0], 1)    # but not silently moved to standard
-        self.assertEqual(self.run_main(in_gate, "--gate", fake=Fake(private=True, selection="all"))[0], 0)  # converged
-
-    def test_the_policy_loader_of_the_broker_accepts_what_this_tool_writes(self):
-        sys.path.insert(0, str(pathlib.Path.home() / "dev" / "terracotta-army" / "general" / "src"))
-        try:
-            from terracotta_general.policy import Policy
-        except ImportError:
-            self.skipTest("the broker package is not importable here")
-        new, _, _ = onboard.policy_plan(POLICY, "h3mul/x", "gate", "")
-        self.assertTrue(Policy.load(new).gate_eligible("h3mul/x").allowed)
+            self.assertEqual(self.run_main("--gate", flag)[0], 2)
+        self.assertEqual(self.run_main("--gate", "--apply", h3mul__x="tier: standard\n")[0], 1)
+        self.assertEqual(self.run_main("--apply", h3mul__x="tier: gate\n")[0], 0)       # a gate repo is reconciled as gate without the flag
+        self.assertEqual(self.run_main("--standard", h3mul__x="tier: gate\n")[0], 1)    # but not silently moved to standard
+        self.assertEqual(self.run_main("--gate", fake=Fake(private=True, selection="all"), h3mul__x="tier: gate\nstanding: true\n")[0], 0)  # converged
 
 
 class Reconcile(unittest.TestCase):
@@ -473,14 +452,13 @@ class Reconcile(unittest.TestCase):
 
     def test_exit_codes(self):
         with tempfile.TemporaryDirectory() as d:
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text("apps:\n  reader: {slug: reader}\n  pusher: {slug: pusher}\n" + POLICY)
+            pol = make_tree(d)
             argv = ["H3mul/x", "--policy", str(pol)]
             f = Fake(selection="all")
             self.assertEqual(onboard.main(argv, call=f), 3)  # drift: not onboarded
             self.assertFalse([c for c in f.calls if c[0] != "GET"])
-            pol.write_text(pol.read_text().replace("    ci_read: true\n", "    ci_read: true\n    allow:\n      - h3mul/x\n"))
+            (pol / "repos/h3mul").mkdir()
+            (pol / "repos/h3mul/x.yaml").write_text("schema: 1\ntier: standard\n")
             f = Fake(selection="all")
             onboard.Onboard(f, True, lambda s: None).one("H3mul/x")
             f.calls.clear()
@@ -493,36 +471,31 @@ class PrivateFallback(unittest.TestCase):
 
     def run_main(self, fake, *args):
         with tempfile.TemporaryDirectory() as d:
-            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
-            git("init", "-q", "-b", "main"), git("config", "user.email", "t@t"), git("config", "user.name", "t")
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text(PrivateReads.TEXT)
-            git("add", "."), git("commit", "-qm", "init")
+            pol = make_tree(d)
+            git_in(d)
             rc = onboard.main(["h3mul/x", "--policy", str(pol), *args], call=fake)
-            return rc, pol.read_text()
+            f = pol / "repos/h3mul/x.yaml"
+            return rc, f.read_text() if f.exists() else ""
 
     def test_no_flag_needed_the_gate_and_standing_read_are_chosen(self):
         f = Fake(private=True, no_rulesets=True)
         rc, text = self.run_main(f, "--apply")
         self.assertEqual(rc, 0)
-        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")))
-        self.assertIn("h3mul/x", onboard.read_list(text, ("read", "standing", "allow")))
-        self.assertNotIn("h3mul/x", [x.lower() for x in onboard.read_list(text, ("write", "push", "allow"))])
+        self.assertIn("tier: gate", text)
+        self.assertIn("standing: true", text)
         self.assertFalse([c for c in f.calls if c[0] in ("POST", "PUT")])  # no ruleset write was attempted
 
     def test_a_private_repo_takes_the_gate_even_if_it_could_hold_rulesets(self):
         f = Fake(private=True)  # rulesets work here, the gate is still the default for a private repo
         rc, text = self.run_main(f, "--apply")
         self.assertEqual(rc, 0)
-        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")))
+        self.assertIn("tier: gate", text)
         self.assertFalse(f.rulesets)
 
     def test_standard_asks_for_rulesets_on_a_private_repo(self):
         rc, text = self.run_main(Fake(private=True), "--apply", "--standard")
         self.assertEqual(rc, 0)
-        self.assertIn("h3mul/x", onboard.read_list(text, ("write", "push", "allow")))
-        self.assertNotIn("h3mul/x", onboard.read_list(text, ("write", "push", "gate")) or [])
+        self.assertIn("tier: standard", text)
 
     def test_standard_on_a_private_repo_without_rulesets_fails_with_a_hint(self):
         out = []
@@ -583,69 +556,53 @@ class Critical(unittest.TestCase):
         self.assertIn("static-only", out[0])
         self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
 
-    CRIT = POLICY.replace("limits:", "critical: []\nlimits:")
-
-    def test_entry_goes_under_critical_and_into_the_critical_set(self):
-        new, toml, notes = onboard.policy_plan(self.CRIT, "h3mul/x", "critical", "")
-        self.assertEqual(onboard.read_list(new, ("write", "push", "critical")), ["h3mul/x"])
-        self.assertEqual(onboard.read_list(new, ("critical",)), ["h3mul/x"])
-        self.assertIsNone(onboard.read_list(new, ("write", "push", "allow")))
-        self.assertEqual(len(notes), 3)
-
-    def test_critical_set_toml_block_is_added_in_the_same_draft(self):
+    def test_the_file_is_tier_critical_with_hardening_visibility(self):
         with tempfile.TemporaryDirectory() as d:
-            git = lambda *a: subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True).stdout
-            git("init", "-q", "-b", "main")
-            git("config", "user.email", "t@t"), git("config", "user.name", "t")
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text(self.CRIT)
-            pathlib.Path(d, "hardening").mkdir()
-            tom = pathlib.Path(d, "hardening", "critical.toml")
-            tom.write_text('[[repo]]\nname = "H3mul/ta-policy"\n')
-            git("add", "."), git("commit", "-qm", "init")
+            pol = make_tree(d)
+            new, notes = onboard.policy_plan(pol, "h3mul/x", "critical", False, False)
+            self.assertEqual(new, {"schema": 1, "tier": "critical", "hardening": {"visibility": "public"}})
+            self.assertEqual(len(notes), 2)
+            new, _ = onboard.policy_plan(pol, "h3mul/x", "critical", False, True)
+            self.assertEqual((new["hardening"], new["standing"]), ({"visibility": "private"}, True))
+
+    def test_the_draft_commits_the_critical_file_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = make_tree(d)
+            git = git_in(d)
             git("switch", "-q", "-c", "work")
-            branch = onboard.draft(pol, {"h3mul/x": "critical"}, {}, "h3mul", private={"h3mul/x": True})
-            self.assertTrue(branch)
-            self.assertIn('name = "h3mul/x"\nvisibility = "private"', tom.read_text())
-            self.assertIn("      - h3mul/x", pol.read_text())
+            self.assertTrue(onboard.draft(pol, {"h3mul/x": "critical"}, {}, "h3mul", private={"h3mul/x": True}))
+            self.assertIn("visibility: private", (pol / "repos/h3mul/x.yaml").read_text())
+            self.assertEqual(git("show", "--name-only", "--format=", "HEAD").split(), ["policy/repos/h3mul/x.yaml"])
 
     def test_an_already_critical_repo_needs_the_flag_and_demote_is_explicit(self):
         with tempfile.TemporaryDirectory() as d:
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text("apps:\n  reader: {slug: reader}\n  pusher: {slug: pusher}\n"
-                           + self.CRIT.replace("critical: []", "critical: [h3mul/x]").replace("    ci_read: true\n", "    ci_read: true\n    critical: [h3mul/x]\n"))
+            pol = make_tree(d, h3mul__x="tier: critical\nhardening: {checks: [ci]}\n")
             f = Fake()
             self.assertEqual(onboard.main(["H3mul/x", "--policy", str(pol)], call=f), 1)
             self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
-            new, _, notes = onboard.policy_plan(pol.read_text(), "h3mul/x", "standard", "", demote=True)
-            self.assertEqual(onboard.read_list(new, ("write", "push", "critical")), [])
-            self.assertIn("allow", onboard.placement(new, "h3mul/x"))
+            new, notes = onboard.policy_plan(pol, "h3mul/x", "standard", demote=True)
+            self.assertEqual(new, {"schema": 1, "tier": "standard"})
             self.assertTrue(any("demoted" in n for n in notes))
 
 
 class PolicyRemote(unittest.TestCase):
     def test_own_repo_is_detected_from_env_or_origin(self):
-        self.assertEqual(onboard.policy_remote(pathlib.Path("/x/deploy/broker.yaml"), {"TG_POLICY_REPO": "H3mul/Ta-Policy"}), "h3mul/ta-policy")
+        self.assertEqual(onboard.policy_remote(pathlib.Path("/x/policy"), {"TG_POLICY_REPO": "H3mul/Ta-Policy"}), "h3mul/ta-policy")
         r = type("R", (), {"stdout": "git@github.com:H3mul/ta-policy.git\n"})()
-        self.assertEqual(onboard.policy_remote(pathlib.Path("/x/deploy/broker.yaml"), {}, lambda *a, **k: r), "h3mul/ta-policy")
+        self.assertEqual(onboard.policy_remote(pathlib.Path("/x/policy"), {}, lambda *a, **k: r), "h3mul/ta-policy")
 
-    def test_policy_mode_adds_the_agent_paths_check_and_entry(self):
+    def test_policy_mode_adds_the_agent_paths_check_and_the_tier(self):
         rs = onboard.rulesets_for(profile="policy")
         self.assertEqual([r["name"] for r in rs], ["ta-confinement", "ta-confinement-tags", "ta-agent-paths"])
         self.assertIn("agent-paths", onboard.confined(onboard.rulesets_for(), profile="policy"))
         self.assertIsNone(onboard.confined(rs, profile="policy"))
-        new, _, notes = onboard.policy_plan(POLICY, "h3mul/ta-policy", "policy", "")
-        self.assertEqual(onboard.policy_entry(new), "h3mul/ta-policy")
-        self.assertIn("workflows/**", new)
-        self.assertIsNone(onboard.read_list(new, ("write", "push", "allow")))
+        with tempfile.TemporaryDirectory() as d:
+            new, _ = onboard.policy_plan(make_tree(d), "h3mul/ta-policy", "policy")
+            self.assertEqual(new, {"schema": 1, "tier": "policy"})  # `paths` defaults to workflows, apps, capabilities
 
     def test_critical_on_the_policy_remote_is_an_error(self):
         with tempfile.TemporaryDirectory() as d:
-            pol = pathlib.Path(d, "deploy", "broker.yaml")
-            pol.parent.mkdir()
-            pol.write_text("apps:\n  reader: {slug: reader}\n  pusher: {slug: pusher}\n" + POLICY)
+            pol = make_tree(d)
             old = os.environ.get("TG_POLICY_REPO")
             os.environ["TG_POLICY_REPO"] = "h3mul/x"
             try:
@@ -653,14 +610,14 @@ class PolicyRemote(unittest.TestCase):
             finally:
                 os.environ.pop("TG_POLICY_REPO") if old is None else os.environ.update(TG_POLICY_REPO=old)
 
-    def test_a_foreign_repo_never_gets_the_policy_entry(self):
-        new, _, _ = onboard.policy_plan(POLICY, "h3mul/x", "standard", "")
-        self.assertIsNone(onboard.policy_entry(new))
+    def test_a_foreign_repo_never_gets_the_policy_tier(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(onboard.policy_plan(make_tree(d), "h3mul/x", "standard")[0]["tier"], "standard")
 
-    def test_all_lists_every_repo_by_profile(self):
-        t = onboard.set_policy_entry(onboard.add_to_list(POLICY, "allow", ["a/b"]), "o/pol")
-        t = onboard.edit_list(t, ("write", "push", "critical"), add=["c/d"])
-        self.assertEqual(onboard.listed(t), {"a/b": "standard", "c/d": "critical", "o/pol": "policy"})
+    def test_all_lists_every_repo_by_tier(self):
+        with tempfile.TemporaryDirectory() as d:
+            pol = make_tree(d, a__b="tier: standard\n", c__d="tier: critical\n", o__pol="tier: policy\n")
+            self.assertEqual(onboard.listed(pol), {"a/b": "standard", "c/d": "critical", "o/pol": "policy"})
 
 
 if __name__ == "__main__":

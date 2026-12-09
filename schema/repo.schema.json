@@ -1,0 +1,666 @@
+{
+  "$defs": {
+    "CriticalRepo": {
+      "additionalProperties": false,
+      "description": "A repo whose compromise would let an agent widen its own reach.",
+      "properties": {
+        "ci_read": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether push tokens for this repo also read checks and runs. Default: inherit the root value.",
+          "title": "Ci Read"
+        },
+        "hardening": {
+          "$ref": "#/$defs/Hardening",
+          "description": "What the daily sweep checks on this repo. Default: the sweep's strict baseline."
+        },
+        "labels": {
+          "description": "Free tags that sweeps and nag vectors select on. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "per_repo_per_day": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Push tokens per day for this repo. Default: inherit the root value.",
+          "title": "Per Repo Per Day"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The project this repo belongs to; a project's repo list is derived from these. Default: none.",
+          "title": "Project"
+        },
+        "repo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional echo of the repo name. When present it must equal the file path, lowercase. Default: omitted (the path is the identity).",
+          "title": "Repo"
+        },
+        "schema": {
+          "const": 1,
+          "description": "Schema version of this file. Required; an unknown version is refused.",
+          "title": "Schema",
+          "type": "integer"
+        },
+        "standing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether this repo is readable at all times. true: it is, unless a deny pattern matches; false: it is not, even where a root wildcard allows it (ad hoc reads stay the root's call). Either replaces the root standing rules and `implied` for this repo. Default: inherit the root `read` rules.",
+          "title": "Standing"
+        },
+        "static_workflows": {
+          "description": "Workflow files that are static (lint, schema, dry run) and so allowed on the namespace. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Static Workflows",
+          "type": "array"
+        },
+        "tier": {
+          "const": "critical",
+          "description": "The tier. `critical`: never implied by a wildcard, static-only CI, admin bypass in pull-request mode only. Required.",
+          "title": "Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "tier"
+      ],
+      "title": "CriticalRepo",
+      "type": "object"
+    },
+    "GateRepo": {
+      "additionalProperties": false,
+      "description": "A repo served by the git gate: no ruleset is needed, the gate enforces the policy.",
+      "properties": {
+        "delete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether a non-protected ref may be deleted. Default: inherit the root default.",
+          "title": "Delete"
+        },
+        "force": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether a non-protected ref may be force-pushed. Default: inherit the root default.",
+          "title": "Force"
+        },
+        "labels": {
+          "description": "Free tags that sweeps and nag vectors select on. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "paths": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where a push may change files: exact files or `dir/` prefixes, checked on every commit the push adds, renames and mode changes counted. Applies to every ref in `refs`. Omitted: inherit the root default (itself omitted means the whole repo). Required when `refs` opens a protected branch. An empty list is refused [paths-empty].",
+          "title": "Paths"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The project this repo belongs to; a project's repo list is derived from these. Default: none.",
+          "title": "Project"
+        },
+        "protected": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Branches that `refs` globs never open: `$default` (the live default branch) and patterns such as `release/**`. Tags are always protected by the gate itself. A protected branch is fast-forward only and cannot be deleted, whatever `force` and `delete` say. Default: inherit the root default.",
+          "title": "Protected"
+        },
+        "refs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Branches the gate lets agents create and update: exact names (`main`) or `dir/**` prefixes (`ta/**`). Never a tag, a bare `*` or a mid-name wildcard [ref-grammar]. A protected branch opens only through an exact entry here. Default: inherit the root default.",
+          "title": "Refs"
+        },
+        "repo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional echo of the repo name. When present it must equal the file path, lowercase. Default: omitted (the path is the identity).",
+          "title": "Repo"
+        },
+        "schema": {
+          "const": 1,
+          "description": "Schema version of this file. Required; an unknown version is refused.",
+          "title": "Schema",
+          "type": "integer"
+        },
+        "standing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether this repo is readable at all times. true: it is, unless a deny pattern matches; false: it is not, even where a root wildcard allows it (ad hoc reads stay the root's call). Either replaces the root standing rules and `implied` for this repo. Default: inherit the root `read` rules.",
+          "title": "Standing"
+        },
+        "tier": {
+          "const": "gate",
+          "description": "The tier. `gate`: the git gate is the barrier and no token is minted. Required.",
+          "title": "Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "tier"
+      ],
+      "title": "GateRepo",
+      "type": "object"
+    },
+    "Hardening": {
+      "additionalProperties": false,
+      "description": "What the daily sweep checks on a critical repo against the baseline in `docs/hardening.md` (the keys of `hardening/critical.toml`).\nEvery key is optional; an omitted key means the sweep's strict default.",
+      "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "enum": [
+                "selected",
+                "any"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`selected`: only the listed actions may run; `any`: accepted, with a warning. Default: selected.",
+          "title": "Actions"
+        },
+        "admin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "This repo's administrator. Default: the repo owner.",
+          "title": "Admin"
+        },
+        "admin_bypass": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "false: a ruleset with no bypass actor is intended. Default: true (the sweep warns and prints the command that adds the admin role in pull-request mode).",
+          "title": "Admin Bypass"
+        },
+        "allowed_actions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Third-party actions a `selected` repo may run, as `owner/repo@*` patterns; the repo's allowlist must equal this list. Default: none.",
+          "title": "Allowed Actions"
+        },
+        "checks": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Status checks that must be required on the default branch. Default: at least one. An empty list means none are set up yet.",
+          "title": "Checks"
+        },
+        "collaborators": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extra logins with direct access (the administrator always may). Default: none.",
+          "title": "Collaborators"
+        },
+        "environments": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Environments that must exist with the administrator as a required reviewer. Default: none.",
+          "title": "Environments"
+        },
+        "interaction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Public repos: who may open pull requests, issues and comments (`collaborators_only`). Default: not checked.",
+          "title": "Interaction"
+        },
+        "min_approvals": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required approving reviews; 0 is fine for a solo owner. Default: the sweep's baseline.",
+          "title": "Min Approvals"
+        },
+        "owners": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extra CODEOWNERS owners (the administrator owns everything). Default: none.",
+          "title": "Owners"
+        },
+        "pin_actions": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "true: GitHub must enforce SHA pinning and an unpinned third-party action fails; otherwise it warns. Default: false.",
+          "title": "Pin Actions"
+        },
+        "protect_tags": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "true: a tag ruleset must exist (release tags). Default: false.",
+          "title": "Protect Tags"
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "enum": [
+                "public",
+                "private"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fail the sweep if the repo is not this. Default: not checked.",
+          "title": "Visibility"
+        }
+      },
+      "title": "Hardening",
+      "type": "object"
+    },
+    "PolicyRepo": {
+      "additionalProperties": false,
+      "description": "The policy remote itself, path-restricted.",
+      "properties": {
+        "labels": {
+          "description": "Free tags that sweeps and nag vectors select on. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "paths": {
+          "description": "Paths an agent PR may touch. One that reaches a never-writable path is refused [policy-paths-floor]. Default: workflows, apps and capabilities.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The project this repo belongs to; a project's repo list is derived from these. Default: none.",
+          "title": "Project"
+        },
+        "repo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional echo of the repo name. When present it must equal the file path, lowercase. Default: omitted (the path is the identity).",
+          "title": "Repo"
+        },
+        "schema": {
+          "const": 1,
+          "description": "Schema version of this file. Required; an unknown version is refused.",
+          "title": "Schema",
+          "type": "integer"
+        },
+        "standing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether this repo is readable at all times. true: it is, unless a deny pattern matches; false: it is not, even where a root wildcard allows it (ad hoc reads stay the root's call). Either replaces the root standing rules and `implied` for this repo. Default: inherit the root `read` rules.",
+          "title": "Standing"
+        },
+        "tier": {
+          "const": "policy",
+          "description": "The tier. `policy`: agent PRs may touch only `paths`, and the repo must require the agent-paths check. Required.",
+          "title": "Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "tier"
+      ],
+      "title": "PolicyRepo",
+      "type": "object"
+    },
+    "StandardRepo": {
+      "additionalProperties": false,
+      "description": "A repo on the ruleset-and-token path.",
+      "properties": {
+        "accept_ci": {
+          "default": false,
+          "description": "When true, workflows reachable from the namespace may run with secrets: the operator's decision for this repo. Default: false.",
+          "title": "Accept Ci",
+          "type": "boolean"
+        },
+        "ci_read": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether push tokens for this repo also read checks and runs. Default: inherit the root value.",
+          "title": "Ci Read"
+        },
+        "labels": {
+          "description": "Free tags that sweeps and nag vectors select on. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "per_repo_per_day": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Push tokens per day for this repo. Default: inherit the root value.",
+          "title": "Per Repo Per Day"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The project this repo belongs to; a project's repo list is derived from these. Default: none.",
+          "title": "Project"
+        },
+        "repo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional echo of the repo name. When present it must equal the file path, lowercase. Default: omitted (the path is the identity).",
+          "title": "Repo"
+        },
+        "schema": {
+          "const": 1,
+          "description": "Schema version of this file. Required; an unknown version is refused.",
+          "title": "Schema",
+          "type": "integer"
+        },
+        "standing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether this repo is readable at all times. true: it is, unless a deny pattern matches; false: it is not, even where a root wildcard allows it (ad hoc reads stay the root's call). Either replaces the root standing rules and `implied` for this repo. Default: inherit the root `read` rules.",
+          "title": "Standing"
+        },
+        "tier": {
+          "const": "standard",
+          "description": "The tier. `standard`: rulesets confine the Pusher token to the push namespace. Required.",
+          "title": "Tier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "tier"
+      ],
+      "title": "StandardRepo",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "critical": "#/$defs/CriticalRepo",
+      "gate": "#/$defs/GateRepo",
+      "policy": "#/$defs/PolicyRepo",
+      "standard": "#/$defs/StandardRepo"
+    },
+    "propertyName": "tier"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/GateRepo"
+    },
+    {
+      "$ref": "#/$defs/StandardRepo"
+    },
+    {
+      "$ref": "#/$defs/CriticalRepo"
+    },
+    {
+      "$ref": "#/$defs/PolicyRepo"
+    }
+  ]
+}

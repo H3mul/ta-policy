@@ -1,4 +1,4 @@
-# Daily check of the critical repositories (hardening/critical.toml) against docs/hardening.md.
+# Daily check of the critical repositories (the `critical` files under policy/repos/) against docs/hardening.md.
 # The token is an environment secret: only workflows that run on main can read it. The nag is the
 # issue "Hardening drift" (created, updated, closed when clean) and the failed run itself.
 name: hardening-sweep
@@ -15,13 +15,19 @@ jobs:
     environment: hardening-read
     steps:
       - uses: actions/checkout@v4
+      - name: Install the pinned engine
+        # The broker's own loader and models, pinned by ENGINE_REF (a terracotta-army tag or commit; bump it with the broker image).
+        # ENGINE_REF is read from the BASE checkout: a PR cannot change the checker that judges it.
+        run: |
+          python3 -m venv v
+          v/bin/pip install -q "terracotta-general @ git+https://github.com/H3mul/terracotta-army@$(cat ./ENGINE_REF)#subdirectory=general"
       - name: Sweep
         id: sweep
         env:
           GITHUB_TOKEN: ${{ secrets.HARDENING_READ_TOKEN }}
         run: |
           set +e
-          python3 tools/sweep.py --report report.md --fix-commands > sweep.out
+          v/bin/python tools/sweep.py --report report.md --fix-commands > sweep.out
           echo "rc=$?" >> "$GITHUB_OUTPUT"
           cat sweep.out
       - name: Update the drift issue

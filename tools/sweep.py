@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Check the critical repositories against the hardening baseline (docs/hardening.md).
 
-    sweep.py [--policy hardening/critical.toml] [--report report.md] [--json report.json]
+    sweep.py [--policy policy] [--report report.md] [--json report.json]
              [--fix-commands] [--quiet]
 
-The policy file is the whole specification: `[defaults]` gives every repo the same keys (a repo's own keys win), so
-`--policy` can point at any set of repos and rules. The baseline's fixed parts (branch protection shape, token
-scopes, interaction limit) live in code; what varies lives in the policy.
+The policy tree is the whole specification: each `critical` repo file lists what varies for that repo under
+`hardening` (the engine's model, generated reference in docs/policy/), so `--policy` can point at any tree. The
+baseline's fixed parts (branch protection shape, token scopes, interaction limit) live in code.
 
-The administrator (default: the repo owner; `[admin] login` in the policy overrides it) owns every
+The administrator (default: the repo owner; a repo's `hardening.admin` overrides it) owns every
 repo: a missing CODEOWNERS file is correct, and one that exists may name only the administrator and the
 `owners` exceptions listed for that repo.
 
@@ -19,7 +19,7 @@ or could not be checked ("unknown": the token cannot see that setting). `--fix-c
 `gh api` commands that would repair the failures, each one starting with `env -u GITHUB_TOKEN -u GH_TOKEN`
 so it runs as your `gh` login even if a read-only token is exported in the shell (gh prefers the
 environment over its login); settings with no API come out as `#` comments. Progress ("checking <repo>", one dot per API call, a summary per repo) goes to stderr, so stdout stays
-clean for the report and the commands; `--quiet` turns it off. Nothing here changes a repo. Standard library only.
+clean for the report and the commands; `--quiet` turns it off. Nothing here changes a repo. Reads the tree with the pinned engine package.
 """
 
 from __future__ import annotations
@@ -35,11 +35,13 @@ import re
 import subprocess
 import sys
 import time
-import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+
+from terracotta_general.policy_tree import PolicySet, TreeError
+from terracotta_general.policy_tree.models import CriticalRepo, Hardening, path
 
 API = "https://api.github.com"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -117,8 +119,8 @@ def http_get(token: str, base: str = API) -> Getter:
 
 
 class Sweep:
-    def __init__(self, get: Getter, cfg: dict, now: float | None = None):
-        self.get, self.cfg, self.repo = get, cfg, cfg["name"]
+    def __init__(self, get: Getter, repo: str, h: Hardening, push_critical: bool = False, now: float | None = None):
+        self.get, self.repo, self.h, self.push_critical = get, repo, h, push_critical
         self.admin = ""  # set once the repo's owner is known
         self.now = now if now is not None else time.time()
         self.out: list[Result] = []
@@ -142,27 +144,28 @@ class Sweep:
     # --- the checks ----------------------------------------------------------------------------
 
     def run(self) -> list[Result]:
+        h = self.h
         r = self.repo
         info = self.call("repository", f"/repos/{r}")
         if not isinstance(info, dict):
             return self.out
         self.info = info
-        self.admin = (self.cfg.get("admin") or (info.get("owner") or {}).get("login") or "").lower()
+        self.admin = (h.admin or (info.get("owner") or {}).get("login") or "").lower()
         branch = info.get("default_branch", "main")
         self.repo_flags(info)
         self.branch(branch)
         self.actions(info)
         self.access(info)
-        for name in self.cfg.get("environments", []):
+        for name in (h.environments or []):
             self.environment(name)
-        if self.cfg.get("push_critical"):
+        if self.push_critical:
             self.push_confinement()
-        if self.cfg.get("protect_tags"):
+        if h.protect_tags:
             self.tags()
         return self.out
 
     def push_confinement(self) -> None:
-        """A repo in `write.push.critical` keeps the Pusher inside `ta/**`: judged by the onboarding tool's `confined`."""
+        """A critical repo the broker pushes to keeps the Pusher inside `ta/**`: judged by the onboarding tool's `confined`."""
         rs = self.call("push confinement", f"/repos/{self.repo}/rulesets?includes_parents=true")
         if not isinstance(rs, list):
             return
@@ -175,7 +178,8 @@ class Sweep:
                  f"python3 tools/repo_onboard.py {self.repo} --critical --apply  (rulesets for the critical push profile)")
 
     def repo_flags(self, info: dict) -> None:
-        want = self.cfg.get("visibility")
+        h = self.h
+        want = h.visibility
         if want:
             self.add("visibility", info.get("visibility") == want, f"is {info.get('visibility')}, expected {want}")
         self.add("auto-merge off", not info.get("allow_auto_merge"), "auto-merge is enabled",
@@ -193,12 +197,12 @@ class Sweep:
                          f"gh api -X PATCH repos/{self.repo} -f 'security_and_analysis[{key}][status]=enabled'")
 
     def branch(self, branch: str) -> None:
-        r, cfg = self.repo, self.cfg
+        r, h = self.repo, self.h
         status, p = self.get(f"/repos/{r}/branches/{branch}/protection")
-        want_checks = cfg.get("checks", [])
+        want_checks = (h.checks or [])
         body = {"required_status_checks": {"strict": True, "contexts": want_checks} if want_checks else None,
                 "enforce_admins": True,
-                "required_pull_request_reviews": {"required_approving_review_count": cfg.get("min_approvals", 0),
+                "required_pull_request_reviews": {"required_approving_review_count": (h.min_approvals or 0),
                                                   "dismiss_stale_reviews": True},
                 "restrictions": None, "allow_force_pushes": False, "allow_deletions": False,
                 "required_conversation_resolution": True}
@@ -219,7 +223,7 @@ class Sweep:
         self.add("pull request required", pr is not None, "pushes straight to the branch are allowed", fix)
         if pr is not None:
             n = pr.get("required_approving_review_count", 0)
-            self.add("approvals", n >= cfg.get("min_approvals", 0), f"{n} required, expected {cfg.get('min_approvals', 0)}", fix)
+            self.add("approvals", n >= (h.min_approvals or 0), f"{n} required, expected {(h.min_approvals or 0)}", fix)
             self.add("stale reviews dismissed", bool(pr.get("dismiss_stale_reviews")), "an old approval survives new commits",
                      fix, level="warn")
         have = set((p.get("required_status_checks") or {}).get("contexts", [])) | {
@@ -229,7 +233,7 @@ class Sweep:
         else:
             # no command can fix this: there is no CI check to require until a workflow exists
             self.add("required checks", bool(have), "no status check is required",
-                     f"{r} has no CI check to require: add a workflow, then list its job names under `checks` in critical.toml",
+                     f"{r} has no CI check to require: add a workflow, then list its job names under `" + path(CriticalRepo, "hardening.checks") + f"` in {r}'s policy file",
                      level="warn")
         self.add("administrators included", bool((p.get("enforce_admins") or {}).get("enabled")),
                  "administrators (and the owner's tokens) can bypass the rules", fix)
@@ -241,6 +245,7 @@ class Sweep:
     def ruleset(self, branch: str) -> bool:
         """True if rulesets protect the branch well enough. The only bypass allowed is the admin role in pull-request mode
         (D20, R-D1): it can merge a PR past its checks but never push the branch."""
+        h = self.h
         status, rules = self.get(f"/repos/{self.repo}/rules/branches/{branch}")
         if status != 200 or not isinstance(rules, list) or not rules:
             return False
@@ -253,7 +258,7 @@ class Sweep:
                 bypass += [a for a in rs.get("bypass_actors") or [] if not _admin_pr_bypass(a)]
                 if rs.get("bypass_actors") == []:
                     strict.append((rid, rs.get("name") or rid))
-        if self.cfg.get("admin_bypass", True):
+        if (h.admin_bypass if h.admin_bypass is not None else True):
             for rid, name in strict:  # stricter than the floor, so a warning: nobody can merge past a failing check
                 body = json.dumps({"bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]})
                 self.add(f"ruleset {name} admin bypass", False, "no bypass actor: not even the administrator can merge a PR past a failing check",
@@ -265,19 +270,19 @@ class Sweep:
         return True
 
     def actions(self, info: dict) -> None:
-        r, cfg = self.repo, self.cfg
+        r, h = self.repo, self.h
         a = self.call("actions", f"/repos/{r}/actions/permissions")
-        patterns = list(cfg.get("allowed_actions", []))
+        patterns = list((h.allowed_actions or []))
         if isinstance(a, dict) and a.get("enabled"):
             allowed = a.get("allowed_actions")
-            self.add("actions limited", allowed != "all" or cfg.get("actions") == "any",
+            self.add("actions limited", allowed != "all" or h.actions == "any",
                      "any third-party action may run", self.selected_fix(patterns, "gh api -X PUT repos/{r}/actions/permissions "
                      "-F enabled=true -f allowed_actions=selected\n"))
-            if allowed == "all" and cfg.get("actions") == "any":
+            if allowed == "all" and h.actions == "any":
                 self.out.append(Result(r, "actions limited", "warn", "any action may run (accepted in the policy); pin them by SHA"))
             if allowed == "selected":
                 self.selected(patterns)
-            if cfg.get("pin_actions"):
+            if h.pin_actions:
                 self.add("SHA pinning enforced", bool(a.get("sha_pinning_required")),
                          "workflows may use an action by tag or branch",
                          f"gh api -X PUT repos/{r}/actions/permissions -F enabled=true -f allowed_actions={allowed or 'selected'} "
@@ -319,6 +324,7 @@ class Sweep:
 
     def workflows(self, patterns: list[str], enforce: bool) -> None:
         """Every `uses:` in the repo's workflows: allowed by the policy (or it would fail at run time), third-party ones pinned."""
+        h = self.h
         r = self.repo
         status, listing = self.get(f"/repos/{r}/contents/.github/workflows")
         if status == 404:
@@ -352,15 +358,15 @@ class Sweep:
                     loose.append(f"{f['name']}: {use}")
         names = sorted({u.split(": ", 1)[1].partition("@")[0] for u in blocked})
         self.add("workflow actions allowed", not blocked, f"the allowlist would block them at run time: {blocked}",
-                 f"add {', '.join(x + '@*' for x in names)} to `allowed_actions` for {r} in critical.toml (a reviewed change), "
+                 f"add {', '.join(x + '@*' for x in names)} to `" + path(CriticalRepo, "hardening.allowed_actions") + f"` in {r}'s policy file (a reviewed change), "
                  "then run the printed command")
         self.add("third-party actions pinned", not loose, f"not pinned by SHA: {loose}", "pin each by its commit SHA "
-                 "(Renovate can keep the pins current)", level="fail" if self.cfg.get("pin_actions") else "warn")
+                 "(Renovate can keep the pins current)", level="fail" if h.pin_actions else "warn")
 
     def access(self, info: dict) -> None:
-        r, cfg = self.repo, self.cfg
+        r, h = self.repo, self.h
         if not info.get("private"):
-            want = cfg.get("interaction", "collaborators_only")
+            want = (h.interaction or "collaborators_only")
             status, lim = self.get(f"/repos/{r}/interaction-limits")
             if status == 200 and isinstance(lim, dict):
                 have = lim.get("limit")
@@ -375,7 +381,7 @@ class Sweep:
                 self.unknown("only members open PRs", f"GET interaction-limits gave {status}")
         c = self.call("collaborators", f"/repos/{r}/collaborators?affiliation=direct&per_page=100")
         if isinstance(c, list):
-            allowed = {self.admin, *(x.lower() for x in cfg.get("collaborators", []))}
+            allowed = {self.admin, *(x.lower() for x in (h.collaborators or []))}
             extra = sorted(x["login"] for x in c if x["login"].lower() not in allowed)
             self.add("collaborators", not extra, f"unexpected direct collaborators: {extra}",
                      f"gh api -X DELETE repos/{r}/collaborators/<login>")
@@ -390,6 +396,7 @@ class Sweep:
 
     def codeowners(self) -> None:
         """No file is fine: the administrator owns everything. A file may name only exceptions we know."""
+        h = self.h
         for path in (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"):
             status, f = self.get(f"/repos/{self.repo}/contents/{path}")
             if status == 200 and isinstance(f, dict):
@@ -402,7 +409,7 @@ class Sweep:
         except (ValueError, UnicodeDecodeError):
             self.unknown("CODEOWNERS", "the file could not be read")
             return
-        allowed = {self.admin, *(x.lower().lstrip("@") for x in self.cfg.get("owners", []))}
+        allowed = {self.admin, *(x.lower().lstrip("@") for x in (h.owners or []))}
         named = {tok.lstrip("@").lower() for line in text.splitlines() if not line.strip().startswith("#")
                  for tok in line.split()[1:] if tok.startswith("@") or "@" in tok}
         stray = sorted(named - allowed)
@@ -462,22 +469,19 @@ def report(results: list[Result]) -> str:
 
 def main(argv: list[str], get: Getter | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--policy", type=pathlib.Path, default=ROOT / "hardening" / "critical.toml")
+    p.add_argument("--policy", type=pathlib.Path, default=ROOT / "policy", help="the policy tree; every `critical` repo file is swept")
     p.add_argument("--report", type=pathlib.Path)
     p.add_argument("--json", type=pathlib.Path)
-    p.add_argument("--broker-policy", type=pathlib.Path, default=ROOT / "deploy" / "broker.yaml",
-                   help="the broker policy; repos in its write.push.critical also get the push-confinement check")
     p.add_argument("--fix-commands", action="store_true")
     p.add_argument("--quiet", action="store_true", help="no progress on stderr")
     a = p.parse_args(argv)
-    data = tomllib.loads(a.policy.read_text())
-    default_admin = (data.get("admin") or {}).get("login", "")
-    defaults = data.get("defaults") or {}
-    cfgs = [{**({"admin": default_admin} if default_admin else {}), **defaults, **c} for c in data.get("repo", [])]
-    if a.broker_policy.exists():
-        pushed = {x.lower() for x in _onboard().read_list(a.broker_policy.read_text(), ("write", "push", "critical")) or []}
-        for c in cfgs:
-            c["push_critical"] = c["name"].lower() in pushed
+    try:
+        pol = PolicySet.load(a.policy)
+    except TreeError as e:
+        print(e, file=sys.stderr)
+        return 2
+    # (repo, hardening, does the Pusher get a token here?): a critical repo the broker denies pushes to is swept for hardening only
+    cfgs = [(n, r.hardening, pol.push_eligible(n).allowed) for n, r in sorted(pol.repos.items()) if isinstance(r, CriticalRepo)]
     if get is None:
         token = resolve_token()
         if not token:
@@ -494,8 +498,8 @@ def main(argv: list[str], get: Getter | None = None) -> int:
         if not a.quiet:
             print(msg, end=end, file=sys.stderr, flush=True)
 
-    say(f"sweeping {len(cfgs)} repo(s) from {a.policy.name}")
-    for n, cfg in enumerate(cfgs, 1):
+    say(f"sweeping {len(cfgs)} repo(s) from {a.policy.name}/")
+    for n, (name, hardening, pushes) in enumerate(cfgs, 1):
         calls = 0
 
         def counted(path: str, _get: Getter = get) -> tuple[int, object]:
@@ -504,9 +508,9 @@ def main(argv: list[str], get: Getter | None = None) -> int:
             say(".", end="")
             return _get(path)
 
-        say(f"[{n}/{len(cfgs)}] {cfg['name']} ", end="")
+        say(f"[{n}/{len(cfgs)}] {name} ", end="")
         started = time.time()
-        got = Sweep(counted, cfg).run()
+        got = Sweep(counted, name, hardening, pushes).run()
         results += got
         bad = [x for x in got if x.status in ("fail", "unknown")]
         warn = [x for x in got if x.status == "warn"]

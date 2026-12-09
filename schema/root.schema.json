@@ -1,0 +1,386 @@
+{
+  "$defs": {
+    "AdHoc": {
+      "additionalProperties": false,
+      "description": "Time-limited read grants an operator may give on request.",
+      "properties": {
+        "allow": {
+          "description": "Patterns of repos that may be granted ad hoc read. Default: none, so every ad hoc request is refused.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow",
+          "type": "array"
+        },
+        "max_ttl": {
+          "default": "8h",
+          "description": "Longest ad hoc grant, as a number plus s, m or h (for example `30m`). A longer request is capped to this. Default: 8h.",
+          "title": "Max Ttl",
+          "type": "string"
+        }
+      },
+      "title": "AdHoc",
+      "type": "object"
+    },
+    "AppRef": {
+      "additionalProperties": false,
+      "description": "One GitHub App, as the policy names it: public identifiers only (the key stays in the deployment).",
+      "properties": {
+        "client_id": {
+          "default": "",
+          "description": "The App's public client id. Default: empty (the App is off).",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "slug": {
+          "default": "",
+          "description": "The App's URL name; onboarding finds its installation by it. Default: empty.",
+          "title": "Slug",
+          "type": "string"
+        }
+      },
+      "title": "AppRef",
+      "type": "object"
+    },
+    "Apps": {
+      "additionalProperties": false,
+      "description": "The two GitHub Apps the broker acts as.",
+      "properties": {
+        "pusher": {
+          "$ref": "#/$defs/AppRef",
+          "description": "The App that mints one-repo push tokens and serves the git gate."
+        },
+        "reader": {
+          "$ref": "#/$defs/AppRef",
+          "description": "The read-only App behind standing and ad hoc reads."
+        }
+      },
+      "title": "Apps",
+      "type": "object"
+    },
+    "GateDefaults": {
+      "additionalProperties": false,
+      "description": "The gate's explicit defaults: nothing is implied, so `refs`, `protected`, `force` and `delete` are all required.",
+      "properties": {
+        "delete": {
+          "description": "Whether non-protected refs may be deleted. Required.",
+          "title": "Delete",
+          "type": "boolean"
+        },
+        "force": {
+          "description": "Whether non-protected refs may be force-pushed. Required.",
+          "title": "Force",
+          "type": "boolean"
+        },
+        "paths": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where a push may change files: exact files or `dir/` prefixes, checked on every commit the push adds, renames and mode changes counted. Applies to every ref in `refs`. Omitted: inherit the root default (itself omitted means the whole repo). Required when `refs` opens a protected branch. An empty list is refused [paths-empty].",
+          "title": "Paths"
+        },
+        "protected": {
+          "description": "Protected branches on every gate repo unless its file says otherwise. Required (for example `[$default, release/**]`).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Protected",
+          "type": "array"
+        },
+        "refs": {
+          "description": "Branches agents may write on every gate repo unless its file says otherwise. Required (for example `[ta/**]`).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "refs",
+        "protected",
+        "force",
+        "delete"
+      ],
+      "title": "GateDefaults",
+      "type": "object"
+    },
+    "GateRoot": {
+      "additionalProperties": false,
+      "description": "The gate's root policy.",
+      "properties": {
+        "defaults": {
+          "$ref": "#/$defs/GateDefaults",
+          "description": "The explicit gate policy every gate repo starts from. Required: a policy without it is refused."
+        }
+      },
+      "required": [
+        "defaults"
+      ],
+      "title": "GateRoot",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Per rolling 24h, ad hoc only. A stolen operator SSH key cannot enumerate repos quickly.",
+      "properties": {
+        "grants_per_day": {
+          "default": 20,
+          "description": "Ad hoc grants per rolling 24 hours. Default: 20.",
+          "minimum": 1,
+          "title": "Grants Per Day",
+          "type": "integer"
+        },
+        "mints_per_day": {
+          "default": 60,
+          "description": "Ad hoc token mints per rolling 24 hours. Default: 60.",
+          "minimum": 1,
+          "title": "Mints Per Day",
+          "type": "integer"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "Notify": {
+      "additionalProperties": false,
+      "description": "Where the controller posts a project's pull-request links; no route means its default channel.",
+      "properties": {
+        "routes": {
+          "description": "First matching route wins. Default: none, so every link goes to the controller's default channel.",
+          "items": {
+            "$ref": "#/$defs/NotifyRoute"
+          },
+          "title": "Routes",
+          "type": "array"
+        }
+      },
+      "title": "Notify",
+      "type": "object"
+    },
+    "NotifyRoute": {
+      "additionalProperties": false,
+      "description": "One chat route for pull-request links.",
+      "properties": {
+        "channel": {
+          "description": "A Mattermost channel name the controller's bot is in. Required.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Channel",
+          "type": "string"
+        },
+        "repos": {
+          "description": "Repo patterns whose pull-request links go to `channel`. Required.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Repos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "repos",
+        "channel"
+      ],
+      "title": "NotifyRoute",
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "description": "What a repo must look like before the Pusher bot may be given a token (and what `harden` applies).\n\nThe floor is in code, not here: the bot may write only inside `namespace` (never the default branch,\ntags or other refs) and no App, deploy key or bot may bypass the ruleset. The knobs below sit above it.",
+      "properties": {
+        "bypass_admin": {
+          "default": true,
+          "description": "Whether the repo admin role may bypass the ruleset so the operator keeps working in the repo. Default: true.",
+          "title": "Bypass Admin",
+          "type": "boolean"
+        },
+        "bypass_mode": {
+          "default": "pull_request",
+          "description": "What onboarding writes for the admin bypass: `pull_request` (the same on every repo) or `always` (a per-repo opt-in). Default: pull_request.",
+          "enum": [
+            "pull_request",
+            "always"
+          ],
+          "title": "Bypass Mode",
+          "type": "string"
+        },
+        "ci": {
+          "default": "require-inert",
+          "description": "`require-inert`: workflows reachable from the namespace must hold no secrets; `accepted`: they may run with secrets. Default: require-inert.",
+          "enum": [
+            "require-inert",
+            "accepted"
+          ],
+          "title": "Ci",
+          "type": "string"
+        },
+        "namespace": {
+          "default": "ta/**",
+          "description": "The only branch prefix the bot may write, written `dir/**`. Never a bare `*` or `**`. Default: `ta/**`.",
+          "title": "Namespace",
+          "type": "string"
+        }
+      },
+      "title": "Profile",
+      "type": "object"
+    },
+    "PushDefaults": {
+      "additionalProperties": false,
+      "description": "Push-tier knobs at root. A repo file of the `standard` or `critical` tier overrides the per-repo ones.",
+      "properties": {
+        "ci_merge": {
+          "description": "Repo patterns whose spec PRs a CI workflow merges, which only switches off the chat notice. Never matches a critical repo [ci-merge-critical]. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Ci Merge",
+          "type": "array"
+        },
+        "ci_read": {
+          "default": false,
+          "description": "Whether push tokens also read checks, Actions runs and statuses (the Pusher App must have those permissions); a repo file may override it. Default: false.",
+          "title": "Ci Read",
+          "type": "boolean"
+        },
+        "deny": {
+          "description": "Repo patterns refused for every push tier (and the gate). Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Deny",
+          "type": "array"
+        },
+        "max_concurrent": {
+          "default": 4,
+          "description": "Push tokens live at once. Root only. Default: 4.",
+          "minimum": 1,
+          "title": "Max Concurrent",
+          "type": "integer"
+        },
+        "per_day": {
+          "default": 100,
+          "description": "Push tokens per day across all repos. Root only. Default: 100.",
+          "minimum": 1,
+          "title": "Per Day",
+          "type": "integer"
+        },
+        "per_repo_per_day": {
+          "default": 24,
+          "description": "Push tokens per repo per day; a repo file may override it. Default: 24.",
+          "minimum": 1,
+          "title": "Per Repo Per Day",
+          "type": "integer"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile",
+          "description": "The confinement profile a repo must show before it gets a push token. Root only."
+        }
+      },
+      "title": "PushDefaults",
+      "type": "object"
+    },
+    "Read": {
+      "additionalProperties": false,
+      "description": "Who may read what. A critical repo is never matched by a wildcard allow: it needs an exact entry.",
+      "properties": {
+        "adhoc": {
+          "$ref": "#/$defs/AdHoc",
+          "description": "Repos readable by a time-limited grant."
+        },
+        "implied": {
+          "default": false,
+          "description": "When true, every repo the Reader App is installed on is standing-readable, minus deny patterns and critical repos. Default: false.",
+          "title": "Implied",
+          "type": "boolean"
+        },
+        "standing": {
+          "$ref": "#/$defs/Rule",
+          "description": "Repos readable at all times. Default: none."
+        }
+      },
+      "title": "Read",
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "Glob patterns on `owner/repo` (case-insensitive). Deny always wins over allow.",
+      "properties": {
+        "allow": {
+          "description": "Patterns a repo must match to be allowed. Default: none, so nothing is allowed.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow",
+          "type": "array"
+        },
+        "deny": {
+          "description": "Patterns that refuse a repo even when an allow pattern matches. Default: none.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Deny",
+          "type": "array"
+        }
+      },
+      "title": "Rule",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`policy/broker.yaml`: everything that is not per repo, plus the defaults a repo file overrides.",
+  "properties": {
+    "deny": {
+      "description": "Repo patterns the broker refuses for every write route. Default: none.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Deny",
+      "type": "array"
+    },
+    "gate": {
+      "$ref": "#/$defs/GateRoot",
+      "description": "Git gate root policy. Required."
+    },
+    "github_apps": {
+      "$ref": "#/$defs/Apps",
+      "description": "The GitHub Apps' public identifiers (keys stay in the deployment)."
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits",
+      "description": "Ad hoc grant and mint limits."
+    },
+    "notify": {
+      "$ref": "#/$defs/Notify",
+      "description": "Where pull-request links are posted."
+    },
+    "push": {
+      "$ref": "#/$defs/PushDefaults",
+      "description": "Push-tier defaults and deny patterns."
+    },
+    "read": {
+      "$ref": "#/$defs/Read",
+      "description": "Read access for repos that have no file, and the standing deny list."
+    },
+    "schema": {
+      "const": 1,
+      "description": "Schema version of this file. Required; an unknown version is refused.",
+      "title": "Schema",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "gate"
+  ],
+  "title": "Root",
+  "type": "object"
+}
