@@ -27,7 +27,8 @@ jobs:
       - name: Validate the policy tree (every file, then the invariants across them)
         run: v/bin/terracotta-general policy validate head/policy
       - name: The tree has a GitBroker document (the engine only warns; without one the whole git family denies everything)
-        run: grep -rqs '^kind: GitBroker' head/policy/brokers
+        run: |
+          grep -rqs '^kind: GitBroker' head/policy/brokers
       - name: Schemas are current (schema/ is generated from the engine's models)
         run: |
           v/bin/terracotta-general policy schema "$RUNNER_TEMP/schema"
