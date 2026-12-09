@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Add repos to the policy: one `Repo` document per repo under policy/repos/, checked against the engine's model.
+"""Add repos to the policy: one `GitRepo` document per repo under policy/repos/, checked against the engine's model.
 
     repo_onboard.py OWNER/REPO... [--name NAME] [--apply] [--pr]
 
-Membership is the whole approval: a repo with no document is denied, and a bare document inherits the Broker's defaults
+Membership is the whole approval: a repo with no document is denied, and a bare document inherits the GitBroker's defaults
 (agents push `ta/**` branches through the git gate; a human merges the PR). The tool writes no GitHub rulesets and checks
 none: what protects a repo's `main` is its owner's choice, and the broker never reads it. It uses your own `gh` login only to
 confirm the repo exists and to record what it saw as annotations (`onboard.ta/*`); nothing else is sent anywhere.
@@ -28,10 +28,10 @@ from collections.abc import Callable
 
 import yaml
 
-from terracotta_general.policy_tree import Repo, TreeError, load_tree
+from terracotta_general.policy_tree import GitRepo, TreeError, load_tree
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEADER = "# yaml-language-server: $schema=../../schema/repo.schema.json\n"
+HEADER = "# yaml-language-server: $schema=../../schema/git-repo.schema.json\n"
 SLUG = re.compile(r"^[\w.-]+/[\w.-]+$")
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -50,8 +50,8 @@ def lookup(repo: str, run: Run = subprocess.run) -> dict | None:
 
 
 def render(remote: str, name: str, private: bool, today: str) -> str:
-    doc = Repo.model_validate({
-        "schema": 1, "kind": "Repo", "repo": remote,
+    doc = GitRepo.model_validate({
+        "schema": 1, "kind": "GitRepo", "repo": remote,
         "metadata": {"name": name, "annotations": {"onboard.ta/verified-at": today, "onboard.ta/visibility": "private" if private else "public"}}})
     return HEADER + yaml.safe_dump(doc.model_dump(mode="json", by_alias=True, exclude_unset=True), sort_keys=False)
 
@@ -112,7 +112,7 @@ def main(argv: list[str], run: Run = subprocess.run, policy: pathlib.Path = ROOT
     exists = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=cwd, capture_output=True, check=False).returncode == 0
     run(["git", "switch", branch] if exists else ["git", "switch", "-c", branch], cwd=cwd, check=True)
     run(["git", "add", *map(str, files)], cwd=cwd, check=True)
-    run(["git", "commit", "-m", f"policy: add {', '.join(f.stem for f in files)} as member repos\n\nWritten by tools/repo_onboard.py {today}; each document inherits the Broker's defaults."], cwd=cwd, check=True)
+    run(["git", "commit", "-m", f"policy: add {', '.join(f.stem for f in files)} as member repos\n\nWritten by tools/repo_onboard.py {today}; each document inherits the GitBroker's defaults."], cwd=cwd, check=True)
     print(f"Committed on {branch}.")
     print("Manual step: add the repos to the Reader and Pusher Apps (GitHub lets no credential we hold do it):")
     print("  https://github.com/settings/installations, Configure, Repository access: " + ", ".join(a.repos))

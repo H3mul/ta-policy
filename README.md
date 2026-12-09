@@ -1,7 +1,7 @@
 # ta-policy
 
-Reviewed data that decides what the Terracotta Army workspace may do: the policy tree under `policy/` (the root
-`broker.yaml` and one `Repo` document per member under `repos/`); workflows, apps and capability checklists join it
+Reviewed data that decides what the Terracotta Army workspace may do: the policy tree under `policy/` (the git broker's
+`brokers/git.yaml` and one `GitRepo` document per member under `repos/`); workflows, apps and capability checklists join it
 later (see `ta-policy-repo`). Network scope is not here: Flux owns the workspace and fetcher Cilium policies
 (ta-v1-scope-reset R-D2).
 
@@ -12,22 +12,22 @@ one keeps serving.
 
 ## Layout
 
-    policy/broker.yaml        the `Broker` document: GitHub Apps, and the `grants` and `notify` defaults every member starts from. No repo names.
-    policy/repos/*.yaml       `Repo` documents: any file name, one or more per file; `metadata.name` is the handle, `repo` the remote
+    policy/brokers/git.yaml   the `GitBroker` document: GitHub Apps, and the `grants` and `notify` defaults every member starts from. No repo names.
+    policy/repos/*.yaml       `GitRepo` documents: any file name, one or more per file; `metadata.name` is the handle, `repo` the remote
     schema/*.json             generated from the engine's models (`terracotta-general policy schema schema`)
     docs/policy/              the generated key reference: every key, its meaning and its default
     ENGINE_REF                the terracotta-army tag or commit whose loader and models judge this repo
 
 Every file is a typed document: `schema: 1`, `kind` (the resource type) and `metadata.name` (its unique identifier).
-Membership is a `Repo` document: a repo with no document is denied everything, and a document with no `grants` inherits the
-`Broker` defaults. A document overrides them key by key (lists replace); `metadata.labels` select, `metadata.annotations`
-are notes nothing may decide on. Every key and its behaviour is in [docs/policy/broker.md](docs/policy/broker.md) and
-[docs/policy/repo.md](docs/policy/repo.md); there is no second list to keep in step. Editors: point yaml-language-server at
+Membership is a `GitRepo` document: a repo with no document is denied everything, and a document with no `grants` inherits the
+`GitBroker` defaults. A document overrides them key by key (lists replace); `metadata.labels` select, `metadata.annotations`
+are notes nothing may decide on. Every key and its behaviour is in [docs/policy/git-broker.md](docs/policy/git-broker.md) and
+[docs/policy/git-repo.md](docs/policy/git-repo.md); there is no second list to keep in step. Editors: point yaml-language-server at
 the schema; each file already starts with the comment that does it (`# yaml-language-server: $schema=...`).
 
-To add a repo by hand, create `policy/repos/<name>.yaml` with `schema: 1`, `kind: Repo`, `metadata.name` and
+To add a repo by hand, create `policy/repos/<name>.yaml` with `schema: 1`, `kind: GitRepo`, `metadata.name` and
 `repo: github.com/<owner>/<name>` (lower case), and run `terracotta-general policy validate policy`. Or use
-`tools/repo_onboard.py` (below). Quote a key named `on` (`"on":`): YAML 1.1 reads it as true.
+`tools/repo_onboard.py` (below).
 
 Regenerate after an engine change: `terracotta-general policy schema schema && tools/gen_docs.sh` (CI diffs both).
 
@@ -38,7 +38,7 @@ Regenerate after an engine change: `terracotta-general policy schema schema && t
 2. Settings, Branches, protect `main` (or a ruleset): require a pull request (0 approvals; you cannot approve
    your own), require the status check `check`, and include administrators. Agents (the Pusher) push only `ta/**`;
    the admin-role bypass, if any, is pull-request mode only. Agents reach this repo through the git gate like any member.
-3. Put the GitHub Apps' public identifiers under `github_apps:` in `policy/broker.yaml` (the client id of the
+3. Put the GitHub Apps' public identifiers under `github_apps:` in `policy/brokers/git.yaml` (the client id of the
    Reader and the Pusher; the keys stay in the broker's deployment). Installing a repo on an App is a manual step (GitHub lets no credential we hold do it, A16): onboarding prints the repo names
    and the settings link for it.
 4. Settings, Releases: turn on immutable releases. Confirm no tag ruleset blocks the Actions bot from creating a release tag.
@@ -46,11 +46,11 @@ Regenerate after an engine change: `terracotta-general policy schema schema && t
 
 ## Repo onboarding
 
-The git gate is the only write route: a member repo takes agent pushes to `ta/**` branches (the Broker default) and a human
+The git gate is the only write route: a member repo takes agent pushes to `ta/**` branches (the `GitBroker` default) and a human
 merges the pull request. To add a repo, run from a checkout of this repo, with your own `gh` login and the pinned engine
 (`pip install` from `ENGINE_REF`):
 
-    python3 tools/repo_onboard.py OWNER/REPO            # dry run: prints the Repo document it would write
+    python3 tools/repo_onboard.py OWNER/REPO            # dry run: prints the GitRepo document it would write
     python3 tools/repo_onboard.py OWNER/REPO --apply    # writes policy/repos/<name>.yaml, validates the tree, commits on repo-onboard/...
     python3 tools/repo_onboard.py OWNER/REPO --apply --pr   # also pushes the branch and opens the pull request
 
