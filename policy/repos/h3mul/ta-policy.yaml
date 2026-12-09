@@ -1,7 +1,0 @@
-# yaml-language-server: $schema=../../../schema/repo.schema.json
-schema: 1
-tier: critical
-hardening:
-  visibility: public
-  checks:
-  - check

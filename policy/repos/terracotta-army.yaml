@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../schema/repo.schema.json
+schema: 1
+kind: Repo
+metadata:
+  name: terracotta-army
+repo: github.com/h3mul/terracotta-army

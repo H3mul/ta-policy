@@ -1,33 +1,29 @@
-# yaml-language-server: $schema=../schema/root.schema.json
+# yaml-language-server: $schema=../schema/broker.schema.json
+# The policy root: metadata and the defaults every member repo starts from (policy/repos/*.yaml override them key by key).
+# It names no repo: membership is a Repo document, and a repo with no document is denied everything.
 schema: 1
+kind: Broker
+metadata:
+  name: default
 github_apps:
   reader:
     client_id: Iv23lizxAZNTJWiJrCLD
   pusher:
     client_id: Iv23limRCQY2lISA4WbN
-read:
-  standing:
-    allow:
-    - h3mul/terracotta-army
-    - h3mul/ta-policy
-    - h3mul/openspec
-  adhoc:
-    allow:
-    - h3mul/*
-    max_ttl: 4h
-deny:
-- h3mul/ta-policy
-push:
-  deny:
-  - h3mul/homelab-k3s-flux
-  - h3mul/ta-policy
-  - h3mul/terracotta-army
-  ci_read: true
-gate:
-  defaults:
-    refs:
-    - ta/**
-    protected:
-    - $default
-    force: true
-    delete: true
+grants:
+  read:
+    enabled: true
+    ttl: 1h
+  push:
+    enabled: true
+    ci_read: true
+    allowed_refs: [ta/**]
+    denied_refs: [$default]
+    allow_force: true
+    allow_delete: true
+    limits:
+      per_repo_per_day: 24
+      per_day: 100
+      max_concurrent: 4
+notify:
+  "on": [pr_open, pr_stalled]  # quoted: YAML 1.1 reads a bare on as true
