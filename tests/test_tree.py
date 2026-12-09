@@ -30,10 +30,11 @@ class Tree(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             t = pathlib.Path(d)
             (t / "policy/repos").mkdir(parents=True)
+            (t / "policy/brokers").mkdir()
             (t / "schema").mkdir()
-            (t / "policy/broker.yaml").write_text("# yaml-language-server: $schema=../schema/broker.schema.json\nschema: 1\n")
+            (t / "policy/brokers/b.yaml").write_text("# yaml-language-server: $schema=../../schema/git-broker.schema.json\nschema: 1\n")
             (t / "policy/repos/r.yaml").write_text("schema: 1\n")
-            (t / "policy/repos/s.yaml").write_text("# yaml-language-server: $schema=../../schema/broker.schema.json\nschema: 1\n")
+            (t / "policy/repos/s.yaml").write_text("# yaml-language-server: $schema=../../schema/git-broker.schema.json\nschema: 1\n")
             self.assertEqual(len(lint.problems(t / "policy")), 2)
 
     def test_the_engine_ref_is_one_tag_or_commit(self):

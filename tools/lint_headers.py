@@ -3,7 +3,7 @@
 
     lint_headers.py policy
 
-`broker.yaml` must point at `schema/broker.schema.json` and every file under `repos/` at `schema/repo.schema.json`, by a relative
+Every file under `brokers/` must point at `schema/git-broker.schema.json` and every file under `repos/` at `schema/git-repo.schema.json`, by a relative
 path that exists (a file's directory depth is free, so the path is checked, not spelled)."""
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ HEADER = re.compile(r"# yaml-language-server: \$schema=(\S+)")
 def problems(tree: pathlib.Path) -> list[str]:
     root = tree.resolve().parent
     out = []
-    files = [(tree / "broker.yaml", "broker")] + [(f, "repo") for f in sorted((tree / "repos").rglob("*.yaml"))]
+    files = [(f, kind) for sub, kind in (("brokers", "git-broker"), ("repos", "git-repo")) for f in sorted((tree / sub).rglob("*.yaml"))]
     for f, kind in files:
         m = HEADER.match(f.read_text().split("\n", 1)[0])
         want = root / "schema" / f"{kind}.schema.json"

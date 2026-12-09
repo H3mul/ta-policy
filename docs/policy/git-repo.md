@@ -1,74 +1,74 @@
-# Repo
+# GitRepo
 
-- [1. Property `Repo > grants`](#grants)
-  - [1.1. Property `Repo > grants > anyOf > GrantsOverride`](#grants_anyOf_i0)
-    - [1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push`](#grants_anyOf_i0_push)
-      - [1.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride`](#grants_anyOf_i0_push_anyOf_i0)
-        - [1.1.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete`](#grants_anyOf_i0_push_anyOf_i0_allow_delete)
-          - [1.1.1.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i0)
-          - [1.1.1.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i1)
-        - [1.1.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force`](#grants_anyOf_i0_push_anyOf_i0_allow_force)
-          - [1.1.1.1.2.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i0)
-          - [1.1.1.1.2.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i1)
-        - [1.1.1.1.3. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs`](#grants_anyOf_i0_push_anyOf_i0_allowed_refs)
-          - [1.1.1.1.3.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0)
-            - [1.1.1.1.3.1.1. Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0 > item 0 items](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0_items)
-          - [1.1.1.1.3.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i1)
-        - [1.1.1.1.4. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read`](#grants_anyOf_i0_push_anyOf_i0_ci_read)
-          - [1.1.1.1.4.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i0)
-          - [1.1.1.1.4.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i1)
-        - [1.1.1.1.5. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs`](#grants_anyOf_i0_push_anyOf_i0_denied_refs)
-          - [1.1.1.1.5.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0)
-            - [1.1.1.1.5.1.1. Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0 > item 0 items](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0_items)
-          - [1.1.1.1.5.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i1)
-        - [1.1.1.1.6. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled`](#grants_anyOf_i0_push_anyOf_i0_enabled)
-          - [1.1.1.1.6.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i0)
-          - [1.1.1.1.6.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i1)
-        - [1.1.1.1.7. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits`](#grants_anyOf_i0_push_anyOf_i0_limits)
-          - [1.1.1.1.7.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0)
-            - [1.1.1.1.7.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day)
-              - [1.1.1.1.7.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i0)
-              - [1.1.1.1.7.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i1)
-          - [1.1.1.1.7.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i1)
-        - [1.1.1.1.8. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths`](#grants_anyOf_i0_push_anyOf_i0_paths)
-          - [1.1.1.1.8.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0)
-            - [1.1.1.1.8.1.1. Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0 > item 0 items](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0_items)
-          - [1.1.1.1.8.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i1)
-      - [1.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i1)
-    - [1.1.2. Property `Repo > grants > anyOf > GrantsOverride > read`](#grants_anyOf_i0_read)
-      - [1.1.2.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride`](#grants_anyOf_i0_read_anyOf_i0)
-        - [1.1.2.1.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled`](#grants_anyOf_i0_read_anyOf_i0_enabled)
-          - [1.1.2.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 0`](#grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i0)
-          - [1.1.2.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 1`](#grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i1)
-        - [1.1.2.1.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl`](#grants_anyOf_i0_read_anyOf_i0_ttl)
-          - [1.1.2.1.2.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 0`](#grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i0)
-          - [1.1.2.1.2.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 1`](#grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i1)
-      - [1.1.2.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > item 1`](#grants_anyOf_i0_read_anyOf_i1)
-  - [1.2. Property `Repo > grants > anyOf > item 1`](#grants_anyOf_i1)
-- [2. Property `Repo > kind`](#kind)
-- [3. Property `Repo > metadata`](#metadata)
-  - [3.1. Property `Repo > metadata > annotations`](#metadata_annotations)
-    - [3.1.1. Property `Repo > metadata > annotations > additionalProperties`](#metadata_annotations_additionalProperties)
-  - [3.2. Property `Repo > metadata > labels`](#metadata_labels)
-    - [3.2.1. Repo > metadata > labels > labels items](#metadata_labels_items)
-  - [3.3. Property `Repo > metadata > name`](#metadata_name)
-- [4. Property `Repo > notify`](#notify)
-  - [4.1. Property `Repo > notify > anyOf > NotifyOverride`](#notify_anyOf_i0)
-    - [4.1.1. Property `Repo > notify > anyOf > NotifyOverride > channel`](#notify_anyOf_i0_channel)
-      - [4.1.1.1. Property `Repo > notify > anyOf > NotifyOverride > channel > anyOf > item 0`](#notify_anyOf_i0_channel_anyOf_i0)
-      - [4.1.1.2. Property `Repo > notify > anyOf > NotifyOverride > channel > anyOf > item 1`](#notify_anyOf_i0_channel_anyOf_i1)
-    - [4.1.2. Property `Repo > notify > anyOf > NotifyOverride > on`](#notify_anyOf_i0_on)
-      - [4.1.2.1. Property `Repo > notify > anyOf > NotifyOverride > on > anyOf > item 0`](#notify_anyOf_i0_on_anyOf_i0)
-        - [4.1.2.1.1. Repo > notify > anyOf > NotifyOverride > on > anyOf > item 0 > NotifyEvent](#notify_anyOf_i0_on_anyOf_i0_items)
-      - [4.1.2.2. Property `Repo > notify > anyOf > NotifyOverride > on > anyOf > item 1`](#notify_anyOf_i0_on_anyOf_i1)
-  - [4.2. Property `Repo > notify > anyOf > item 1`](#notify_anyOf_i1)
-- [5. Property `Repo > project`](#project)
-  - [5.1. Property `Repo > project > anyOf > item 0`](#project_anyOf_i0)
-  - [5.2. Property `Repo > project > anyOf > item 1`](#project_anyOf_i1)
-- [6. Property `Repo > repo`](#repo)
-- [7. Property `Repo > schema`](#schema)
+- [1. Property `GitRepo > grants`](#grants)
+  - [1.1. Property `GitRepo > grants > anyOf > GrantsOverride`](#grants_anyOf_i0)
+    - [1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push`](#grants_anyOf_i0_push)
+      - [1.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride`](#grants_anyOf_i0_push_anyOf_i0)
+        - [1.1.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete`](#grants_anyOf_i0_push_anyOf_i0_allow_delete)
+          - [1.1.1.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i0)
+          - [1.1.1.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i1)
+        - [1.1.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force`](#grants_anyOf_i0_push_anyOf_i0_allow_force)
+          - [1.1.1.1.2.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i0)
+          - [1.1.1.1.2.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i1)
+        - [1.1.1.1.3. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs`](#grants_anyOf_i0_push_anyOf_i0_allowed_refs)
+          - [1.1.1.1.3.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0)
+            - [1.1.1.1.3.1.1. GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0 > item 0 items](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0_items)
+          - [1.1.1.1.3.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i1)
+        - [1.1.1.1.4. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read`](#grants_anyOf_i0_push_anyOf_i0_ci_read)
+          - [1.1.1.1.4.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i0)
+          - [1.1.1.1.4.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i1)
+        - [1.1.1.1.5. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs`](#grants_anyOf_i0_push_anyOf_i0_denied_refs)
+          - [1.1.1.1.5.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0)
+            - [1.1.1.1.5.1.1. GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0 > item 0 items](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0_items)
+          - [1.1.1.1.5.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i1)
+        - [1.1.1.1.6. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled`](#grants_anyOf_i0_push_anyOf_i0_enabled)
+          - [1.1.1.1.6.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i0)
+          - [1.1.1.1.6.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i1)
+        - [1.1.1.1.7. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits`](#grants_anyOf_i0_push_anyOf_i0_limits)
+          - [1.1.1.1.7.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0)
+            - [1.1.1.1.7.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day)
+              - [1.1.1.1.7.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i0)
+              - [1.1.1.1.7.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i1)
+          - [1.1.1.1.7.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i1)
+        - [1.1.1.1.8. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths`](#grants_anyOf_i0_push_anyOf_i0_paths)
+          - [1.1.1.1.8.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0`](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0)
+            - [1.1.1.1.8.1.1. GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0 > item 0 items](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0_items)
+          - [1.1.1.1.8.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i1)
+      - [1.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > item 1`](#grants_anyOf_i0_push_anyOf_i1)
+    - [1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > read`](#grants_anyOf_i0_read)
+      - [1.1.2.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride`](#grants_anyOf_i0_read_anyOf_i0)
+        - [1.1.2.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled`](#grants_anyOf_i0_read_anyOf_i0_enabled)
+          - [1.1.2.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 0`](#grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i0)
+          - [1.1.2.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 1`](#grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i1)
+        - [1.1.2.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl`](#grants_anyOf_i0_read_anyOf_i0_ttl)
+          - [1.1.2.1.2.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 0`](#grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i0)
+          - [1.1.2.1.2.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 1`](#grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i1)
+      - [1.1.2.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > item 1`](#grants_anyOf_i0_read_anyOf_i1)
+  - [1.2. Property `GitRepo > grants > anyOf > item 1`](#grants_anyOf_i1)
+- [2. Property `GitRepo > kind`](#kind)
+- [3. Property `GitRepo > metadata`](#metadata)
+  - [3.1. Property `GitRepo > metadata > annotations`](#metadata_annotations)
+    - [3.1.1. Property `GitRepo > metadata > annotations > additionalProperties`](#metadata_annotations_additionalProperties)
+  - [3.2. Property `GitRepo > metadata > labels`](#metadata_labels)
+    - [3.2.1. GitRepo > metadata > labels > labels items](#metadata_labels_items)
+  - [3.3. Property `GitRepo > metadata > name`](#metadata_name)
+- [4. Property `GitRepo > notify`](#notify)
+  - [4.1. Property `GitRepo > notify > anyOf > NotifyOverride`](#notify_anyOf_i0)
+    - [4.1.1. Property `GitRepo > notify > anyOf > NotifyOverride > channel`](#notify_anyOf_i0_channel)
+      - [4.1.1.1. Property `GitRepo > notify > anyOf > NotifyOverride > channel > anyOf > item 0`](#notify_anyOf_i0_channel_anyOf_i0)
+      - [4.1.1.2. Property `GitRepo > notify > anyOf > NotifyOverride > channel > anyOf > item 1`](#notify_anyOf_i0_channel_anyOf_i1)
+    - [4.1.2. Property `GitRepo > notify > anyOf > NotifyOverride > events`](#notify_anyOf_i0_events)
+      - [4.1.2.1. Property `GitRepo > notify > anyOf > NotifyOverride > events > anyOf > item 0`](#notify_anyOf_i0_events_anyOf_i0)
+        - [4.1.2.1.1. GitRepo > notify > anyOf > NotifyOverride > events > anyOf > item 0 > NotifyEvent](#notify_anyOf_i0_events_anyOf_i0_items)
+      - [4.1.2.2. Property `GitRepo > notify > anyOf > NotifyOverride > events > anyOf > item 1`](#notify_anyOf_i0_events_anyOf_i1)
+  - [4.2. Property `GitRepo > notify > anyOf > item 1`](#notify_anyOf_i1)
+- [5. Property `GitRepo > project`](#project)
+  - [5.1. Property `GitRepo > project > anyOf > item 0`](#project_anyOf_i0)
+  - [5.2. Property `GitRepo > project > anyOf > item 1`](#project_anyOf_i1)
+- [6. Property `GitRepo > repo`](#repo)
+- [7. Property `GitRepo > schema`](#schema)
 
-**Title:** Repo
+**Title:** GitRepo
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -76,19 +76,19 @@
 | **Required**              | No          |
 | **Additional properties** | Not allowed |
 
-**Description:** A member repo. A repo with no document is denied everything; one with a bare document inherits the Broker's defaults.
+**Description:** A member repo. A repo with no document is denied everything; one with a bare document inherits the GitBroker's defaults.
 
-| Property                 | Pattern | Type        | Deprecated | Definition          | Title/Description                                                                              |
-| ------------------------ | ------- | ----------- | ---------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| - [grants](#grants )     | No      | Combination | No         | -                   | Overrides the Broker's grants for this repo, key by key. Default: inherit all of them.         |
-| + [kind](#kind )         | No      | const       | No         | -                   | Kind                                                                                           |
-| + [metadata](#metadata ) | No      | object      | No         | In #/$defs/Metadata | Metadata                                                                                       |
-| - [notify](#notify )     | No      | Combination | No         | -                   | Overrides the Broker's notification settings for this repo, key by key. Default: inherit them. |
-| - [project](#project )   | No      | Combination | No         | -                   | Project                                                                                        |
-| + [repo](#repo )         | No      | string      | No         | -                   | Repo                                                                                           |
-| + [schema](#schema )     | No      | const       | No         | -                   | Schema                                                                                         |
+| Property                 | Pattern | Type        | Deprecated | Definition          | Title/Description                                                                                 |
+| ------------------------ | ------- | ----------- | ---------- | ------------------- | ------------------------------------------------------------------------------------------------- |
+| - [grants](#grants )     | No      | Combination | No         | -                   | Overrides the GitBroker's grants for this repo, key by key. Default: inherit all of them.         |
+| + [kind](#kind )         | No      | const       | No         | -                   | Kind                                                                                              |
+| + [metadata](#metadata ) | No      | object      | No         | In #/$defs/Metadata | Metadata                                                                                          |
+| - [notify](#notify )     | No      | Combination | No         | -                   | Overrides the GitBroker's notification settings for this repo, key by key. Default: inherit them. |
+| - [project](#project )   | No      | Combination | No         | -                   | Project                                                                                           |
+| + [repo](#repo )         | No      | string      | No         | -                   | Repo                                                                                              |
+| + [schema](#schema )     | No      | const       | No         | -                   | Schema                                                                                            |
 
-## <a name="grants"></a>1. Property `Repo > grants`
+## <a name="grants"></a>1. Property `GitRepo > grants`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -97,14 +97,14 @@
 | **Additional properties** | Any type allowed |
 | **Default**               | `null`           |
 
-**Description:** Overrides the Broker's grants for this repo, key by key. Default: inherit all of them.
+**Description:** Overrides the GitBroker's grants for this repo, key by key. Default: inherit all of them.
 
 | Any of(Option)                     |
 | ---------------------------------- |
 | [GrantsOverride](#grants_anyOf_i0) |
 | [item 1](#grants_anyOf_i1)         |
 
-### <a name="grants_anyOf_i0"></a>1.1. Property `Repo > grants > anyOf > GrantsOverride`
+### <a name="grants_anyOf_i0"></a>1.1. Property `GitRepo > grants > anyOf > GrantsOverride`
 
 **Title:** GrantsOverride
 
@@ -115,14 +115,14 @@
 | **Additional properties** | Not allowed            |
 | **Defined in**            | #/$defs/GrantsOverride |
 
-**Description:** A repo's grants: a block it omits, or a key it leaves out, is inherited from the Broker.
+**Description:** A repo's grants: a block it omits, or a key it leaves out, is inherited from the GitBroker.
 
 | Property                         | Pattern | Type        | Deprecated | Definition | Title/Description                                                                   |
 | -------------------------------- | ------- | ----------- | ---------- | ---------- | ----------------------------------------------------------------------------------- |
 | - [push](#grants_anyOf_i0_push ) | No      | Combination | No         | -          | Overrides push settings for this repo, key by key. Default: inherit the root block. |
 | - [read](#grants_anyOf_i0_read ) | No      | Combination | No         | -          | Overrides read settings for this repo, key by key. Default: inherit the root block. |
 
-#### <a name="grants_anyOf_i0_push"></a>1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push`
+#### <a name="grants_anyOf_i0_push"></a>1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -138,7 +138,7 @@
 | [PushOverride](#grants_anyOf_i0_push_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i1)       |
 
-##### <a name="grants_anyOf_i0_push_anyOf_i0"></a>1.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride`
+##### <a name="grants_anyOf_i0_push_anyOf_i0"></a>1.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride`
 
 **Title:** PushOverride
 
@@ -162,7 +162,7 @@
 | - [limits](#grants_anyOf_i0_push_anyOf_i0_limits )             | No      | Combination | No         | -          | Overrides this repo's push limits. Default: inherit the root values. |
 | - [paths](#grants_anyOf_i0_push_anyOf_i0_paths )               | No      | Combination | No         | -          | Paths                                                                |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_delete"></a>1.1.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_delete"></a>1.1.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete`
 
 **Title:** Allow Delete
 
@@ -180,21 +180,21 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i0"></a>1.1.1.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i0"></a>1.1.1.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 0`
 
 |              |           |
 | ------------ | --------- |
 | **Type**     | `boolean` |
 | **Required** | No        |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i1"></a>1.1.1.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_delete_anyOf_i1"></a>1.1.1.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_delete > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_force"></a>1.1.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_force"></a>1.1.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force`
 
 **Title:** Allow Force
 
@@ -212,21 +212,21 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i0"></a>1.1.1.1.2.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i0"></a>1.1.1.1.2.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 0`
 
 |              |           |
 | ------------ | --------- |
 | **Type**     | `boolean` |
 | **Required** | No        |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i1"></a>1.1.1.1.2.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allow_force_anyOf_i1"></a>1.1.1.1.2.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allow_force > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs"></a>1.1.1.1.3. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs"></a>1.1.1.1.3. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs`
 
 **Title:** Allowed Refs
 
@@ -244,7 +244,7 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0"></a>1.1.1.1.3.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0"></a>1.1.1.1.3.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0`
 
 |              |                   |
 | ------------ | ----------------- |
@@ -263,21 +263,21 @@
 | -------------------------------------------------------------------------- | ----------- |
 | [item 0 items](#grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0_items) | -           |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0_items"></a>1.1.1.1.3.1.1. Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0 > item 0 items
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i0_items"></a>1.1.1.1.3.1.1. GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 0 > item 0 items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i1"></a>1.1.1.1.3.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_allowed_refs_anyOf_i1"></a>1.1.1.1.3.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > allowed_refs > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_ci_read"></a>1.1.1.1.4. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_ci_read"></a>1.1.1.1.4. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read`
 
 **Title:** Ci Read
 
@@ -295,21 +295,21 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i0"></a>1.1.1.1.4.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i0"></a>1.1.1.1.4.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 0`
 
 |              |           |
 | ------------ | --------- |
 | **Type**     | `boolean` |
 | **Required** | No        |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i1"></a>1.1.1.1.4.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_ci_read_anyOf_i1"></a>1.1.1.1.4.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > ci_read > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs"></a>1.1.1.1.5. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs"></a>1.1.1.1.5. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs`
 
 **Title:** Denied Refs
 
@@ -327,7 +327,7 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0"></a>1.1.1.1.5.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0"></a>1.1.1.1.5.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0`
 
 |              |                   |
 | ------------ | ----------------- |
@@ -346,21 +346,21 @@
 | ------------------------------------------------------------------------- | ----------- |
 | [item 0 items](#grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0_items) | -           |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0_items"></a>1.1.1.1.5.1.1. Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0 > item 0 items
+###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i0_items"></a>1.1.1.1.5.1.1. GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 0 > item 0 items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i1"></a>1.1.1.1.5.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_denied_refs_anyOf_i1"></a>1.1.1.1.5.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > denied_refs > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_enabled"></a>1.1.1.1.6. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_enabled"></a>1.1.1.1.6. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled`
 
 **Title:** Enabled
 
@@ -378,21 +378,21 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i0"></a>1.1.1.1.6.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i0"></a>1.1.1.1.6.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 0`
 
 |              |           |
 | ------------ | --------- |
 | **Type**     | `boolean` |
 | **Required** | No        |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i1"></a>1.1.1.1.6.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_enabled_anyOf_i1"></a>1.1.1.1.6.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > enabled > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_limits"></a>1.1.1.1.7. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_limits"></a>1.1.1.1.7. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -408,7 +408,7 @@
 | [PushLimitsOverride](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i1)             |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0"></a>1.1.1.1.7.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0"></a>1.1.1.1.7.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride`
 
 **Title:** PushLimitsOverride
 
@@ -425,7 +425,7 @@
 | -------------------------------------------------------------------------------------- | ------- | ----------- | ---------- | ---------- | ----------------- |
 | - [per_repo_per_day](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day ) | No      | Combination | No         | -          | Per Repo Per Day  |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day"></a>1.1.1.1.7.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day"></a>1.1.1.1.7.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day`
 
 **Title:** Per Repo Per Day
 
@@ -443,7 +443,7 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i0"></a>1.1.1.1.7.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i0"></a>1.1.1.1.7.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 0`
 
 |              |           |
 | ------------ | --------- |
@@ -454,21 +454,21 @@
 | ------------ | ------ |
 | **Minimum**  | &ge; 1 |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i1"></a>1.1.1.1.7.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i0_per_repo_per_day_anyOf_i1"></a>1.1.1.1.7.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > PushLimitsOverride > per_repo_per_day > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i1"></a>1.1.1.1.7.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_limits_anyOf_i1"></a>1.1.1.1.7.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > limits > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_paths"></a>1.1.1.1.8. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_paths"></a>1.1.1.1.8. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths`
 
 **Title:** Paths
 
@@ -486,7 +486,7 @@
 | [item 0](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0"></a>1.1.1.1.8.1. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0"></a>1.1.1.1.8.1. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0`
 
 |              |                   |
 | ------------ | ----------------- |
@@ -505,28 +505,28 @@
 | ------------------------------------------------------------------- | ----------- |
 | [item 0 items](#grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0_items) | -           |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0_items"></a>1.1.1.1.8.1.1. Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0 > item 0 items
+###### <a name="grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i0_items"></a>1.1.1.1.8.1.1. GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 0 > item 0 items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-###### <a name="grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i1"></a>1.1.1.1.8.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 1`
+###### <a name="grants_anyOf_i0_push_anyOf_i0_paths_anyOf_i1"></a>1.1.1.1.8.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > PushOverride > paths > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-##### <a name="grants_anyOf_i0_push_anyOf_i1"></a>1.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > push > anyOf > item 1`
+##### <a name="grants_anyOf_i0_push_anyOf_i1"></a>1.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > push > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-#### <a name="grants_anyOf_i0_read"></a>1.1.2. Property `Repo > grants > anyOf > GrantsOverride > read`
+#### <a name="grants_anyOf_i0_read"></a>1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > read`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -542,7 +542,7 @@
 | [ReadOverride](#grants_anyOf_i0_read_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_read_anyOf_i1)       |
 
-##### <a name="grants_anyOf_i0_read_anyOf_i0"></a>1.1.2.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride`
+##### <a name="grants_anyOf_i0_read_anyOf_i0"></a>1.1.2.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride`
 
 **Title:** ReadOverride
 
@@ -560,7 +560,7 @@
 | - [enabled](#grants_anyOf_i0_read_anyOf_i0_enabled ) | No      | Combination | No         | -          | Enabled           |
 | - [ttl](#grants_anyOf_i0_read_anyOf_i0_ttl )         | No      | Combination | No         | -          | Ttl               |
 
-###### <a name="grants_anyOf_i0_read_anyOf_i0_enabled"></a>1.1.2.1.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled`
+###### <a name="grants_anyOf_i0_read_anyOf_i0_enabled"></a>1.1.2.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled`
 
 **Title:** Enabled
 
@@ -578,21 +578,21 @@
 | [item 0](#grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i0"></a>1.1.2.1.1.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 0`
+###### <a name="grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i0"></a>1.1.2.1.1.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 0`
 
 |              |           |
 | ------------ | --------- |
 | **Type**     | `boolean` |
 | **Required** | No        |
 
-###### <a name="grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i1"></a>1.1.2.1.1.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 1`
+###### <a name="grants_anyOf_i0_read_anyOf_i0_enabled_anyOf_i1"></a>1.1.2.1.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > enabled > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-###### <a name="grants_anyOf_i0_read_anyOf_i0_ttl"></a>1.1.2.1.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl`
+###### <a name="grants_anyOf_i0_read_anyOf_i0_ttl"></a>1.1.2.1.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl`
 
 **Title:** Ttl
 
@@ -610,35 +610,35 @@
 | [item 0](#grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i0) |
 | [item 1](#grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i1) |
 
-###### <a name="grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i0"></a>1.1.2.1.2.1. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 0`
+###### <a name="grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i0"></a>1.1.2.1.2.1. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 0`
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-###### <a name="grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i1"></a>1.1.2.1.2.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 1`
+###### <a name="grants_anyOf_i0_read_anyOf_i0_ttl_anyOf_i1"></a>1.1.2.1.2.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > ReadOverride > ttl > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-##### <a name="grants_anyOf_i0_read_anyOf_i1"></a>1.1.2.2. Property `Repo > grants > anyOf > GrantsOverride > read > anyOf > item 1`
+##### <a name="grants_anyOf_i0_read_anyOf_i1"></a>1.1.2.2. Property `GitRepo > grants > anyOf > GrantsOverride > read > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-### <a name="grants_anyOf_i1"></a>1.2. Property `Repo > grants > anyOf > item 1`
+### <a name="grants_anyOf_i1"></a>1.2. Property `GitRepo > grants > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-## <a name="kind"></a>2. Property `Repo > kind`
+## <a name="kind"></a>2. Property `GitRepo > kind`
 
 **Title:** Kind
 
@@ -649,9 +649,9 @@
 
 **Description:** The resource type. Required.
 
-Specific value: `"Repo"`
+Specific value: `"GitRepo"`
 
-## <a name="metadata"></a>3. Property `Repo > metadata`
+## <a name="metadata"></a>3. Property `GitRepo > metadata`
 
 **Title:** Metadata
 
@@ -670,7 +670,7 @@ Specific value: `"Repo"`
 | - [labels](#metadata_labels )           | No      | array of string | No         | -          | Labels            |
 | + [name](#metadata_name )               | No      | string          | No         | -          | Name              |
 
-### <a name="metadata_annotations"></a>3.1. Property `Repo > metadata > annotations`
+### <a name="metadata_annotations"></a>3.1. Property `GitRepo > metadata > annotations`
 
 **Title:** Annotations
 
@@ -686,14 +686,14 @@ Specific value: `"Repo"`
 | ------------------------------------------------- | ------- | ------ | ---------- | ---------- | ----------------- |
 | - [](#metadata_annotations_additionalProperties ) | No      | string | No         | -          | -                 |
 
-#### <a name="metadata_annotations_additionalProperties"></a>3.1.1. Property `Repo > metadata > annotations > additionalProperties`
+#### <a name="metadata_annotations_additionalProperties"></a>3.1.1. Property `GitRepo > metadata > annotations > additionalProperties`
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-### <a name="metadata_labels"></a>3.2. Property `Repo > metadata > labels`
+### <a name="metadata_labels"></a>3.2. Property `GitRepo > metadata > labels`
 
 **Title:** Labels
 
@@ -716,14 +716,14 @@ Specific value: `"Repo"`
 | -------------------------------------- | ----------- |
 | [labels items](#metadata_labels_items) | -           |
 
-#### <a name="metadata_labels_items"></a>3.2.1. Repo > metadata > labels > labels items
+#### <a name="metadata_labels_items"></a>3.2.1. GitRepo > metadata > labels > labels items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-### <a name="metadata_name"></a>3.3. Property `Repo > metadata > name`
+### <a name="metadata_name"></a>3.3. Property `GitRepo > metadata > name`
 
 **Title:** Name
 
@@ -734,7 +734,7 @@ Specific value: `"Repo"`
 
 **Description:** The unique identifier other documents reference this one by: lowercase letters, digits, `.`, `_` and `-`, at most 63 characters, unique among documents of the same kind. Required.
 
-## <a name="notify"></a>4. Property `Repo > notify`
+## <a name="notify"></a>4. Property `GitRepo > notify`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -743,14 +743,14 @@ Specific value: `"Repo"`
 | **Additional properties** | Any type allowed |
 | **Default**               | `null`           |
 
-**Description:** Overrides the Broker's notification settings for this repo, key by key. Default: inherit them.
+**Description:** Overrides the GitBroker's notification settings for this repo, key by key. Default: inherit them.
 
 | Any of(Option)                     |
 | ---------------------------------- |
 | [NotifyOverride](#notify_anyOf_i0) |
 | [item 1](#notify_anyOf_i1)         |
 
-### <a name="notify_anyOf_i0"></a>4.1. Property `Repo > notify > anyOf > NotifyOverride`
+### <a name="notify_anyOf_i0"></a>4.1. Property `GitRepo > notify > anyOf > NotifyOverride`
 
 **Title:** NotifyOverride
 
@@ -761,14 +761,14 @@ Specific value: `"Repo"`
 | **Additional properties** | Not allowed            |
 | **Defined in**            | #/$defs/NotifyOverride |
 
-**Description:** A repo's notification settings: each key it sets overrides the Broker's.
+**Description:** A repo's notification settings: each key it sets overrides the GitBroker's.
 
 | Property                               | Pattern | Type        | Deprecated | Definition | Title/Description |
 | -------------------------------------- | ------- | ----------- | ---------- | ---------- | ----------------- |
 | - [channel](#notify_anyOf_i0_channel ) | No      | Combination | No         | -          | Channel           |
-| - [on](#notify_anyOf_i0_on )           | No      | Combination | No         | -          | On                |
+| - [events](#notify_anyOf_i0_events )   | No      | Combination | No         | -          | Events            |
 
-#### <a name="notify_anyOf_i0_channel"></a>4.1.1. Property `Repo > notify > anyOf > NotifyOverride > channel`
+#### <a name="notify_anyOf_i0_channel"></a>4.1.1. Property `GitRepo > notify > anyOf > NotifyOverride > channel`
 
 **Title:** Channel
 
@@ -786,7 +786,7 @@ Specific value: `"Repo"`
 | [item 0](#notify_anyOf_i0_channel_anyOf_i0) |
 | [item 1](#notify_anyOf_i0_channel_anyOf_i1) |
 
-##### <a name="notify_anyOf_i0_channel_anyOf_i0"></a>4.1.1.1. Property `Repo > notify > anyOf > NotifyOverride > channel > anyOf > item 0`
+##### <a name="notify_anyOf_i0_channel_anyOf_i0"></a>4.1.1.1. Property `GitRepo > notify > anyOf > NotifyOverride > channel > anyOf > item 0`
 
 |              |          |
 | ------------ | -------- |
@@ -797,16 +797,16 @@ Specific value: `"Repo"`
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Must match regular expression** | ```^[a-z0-9][a-z0-9_-]{0,63}$``` [Test](https://regex101.com/?regex=%5E%5Ba-z0-9%5D%5Ba-z0-9_-%5D%7B0%2C63%7D%24) |
 
-##### <a name="notify_anyOf_i0_channel_anyOf_i1"></a>4.1.1.2. Property `Repo > notify > anyOf > NotifyOverride > channel > anyOf > item 1`
+##### <a name="notify_anyOf_i0_channel_anyOf_i1"></a>4.1.1.2. Property `GitRepo > notify > anyOf > NotifyOverride > channel > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-#### <a name="notify_anyOf_i0_on"></a>4.1.2. Property `Repo > notify > anyOf > NotifyOverride > on`
+#### <a name="notify_anyOf_i0_events"></a>4.1.2. Property `GitRepo > notify > anyOf > NotifyOverride > events`
 
-**Title:** On
+**Title:** Events
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -817,12 +817,12 @@ Specific value: `"Repo"`
 
 **Description:** Overrides the root event list for this repo (it replaces it; `[]` is silence). Default: inherit the root value.
 
-| Any of(Option)                         |
-| -------------------------------------- |
-| [item 0](#notify_anyOf_i0_on_anyOf_i0) |
-| [item 1](#notify_anyOf_i0_on_anyOf_i1) |
+| Any of(Option)                             |
+| ------------------------------------------ |
+| [item 0](#notify_anyOf_i0_events_anyOf_i0) |
+| [item 1](#notify_anyOf_i0_events_anyOf_i1) |
 
-##### <a name="notify_anyOf_i0_on_anyOf_i0"></a>4.1.2.1. Property `Repo > notify > anyOf > NotifyOverride > on > anyOf > item 0`
+##### <a name="notify_anyOf_i0_events_anyOf_i0"></a>4.1.2.1. Property `GitRepo > notify > anyOf > NotifyOverride > events > anyOf > item 0`
 
 |              |         |
 | ------------ | ------- |
@@ -837,11 +837,11 @@ Specific value: `"Repo"`
 | **Additional items** | False              |
 | **Tuple validation** | See below          |
 
-| Each item of this array must be                   | Description                                   |
-| ------------------------------------------------- | --------------------------------------------- |
-| [NotifyEvent](#notify_anyOf_i0_on_anyOf_i0_items) | The pull-request events a repo can notify on. |
+| Each item of this array must be                       | Description                                   |
+| ----------------------------------------------------- | --------------------------------------------- |
+| [NotifyEvent](#notify_anyOf_i0_events_anyOf_i0_items) | The pull-request events a repo can notify on. |
 
-###### <a name="notify_anyOf_i0_on_anyOf_i0_items"></a>4.1.2.1.1. Repo > notify > anyOf > NotifyOverride > on > anyOf > item 0 > NotifyEvent
+###### <a name="notify_anyOf_i0_events_anyOf_i0_items"></a>4.1.2.1.1. GitRepo > notify > anyOf > NotifyOverride > events > anyOf > item 0 > NotifyEvent
 
 **Title:** NotifyEvent
 
@@ -858,21 +858,21 @@ Must be one of:
 * "pr_merged"
 * "pr_stalled"
 
-##### <a name="notify_anyOf_i0_on_anyOf_i1"></a>4.1.2.2. Property `Repo > notify > anyOf > NotifyOverride > on > anyOf > item 1`
+##### <a name="notify_anyOf_i0_events_anyOf_i1"></a>4.1.2.2. Property `GitRepo > notify > anyOf > NotifyOverride > events > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-### <a name="notify_anyOf_i1"></a>4.2. Property `Repo > notify > anyOf > item 1`
+### <a name="notify_anyOf_i1"></a>4.2. Property `GitRepo > notify > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-## <a name="project"></a>5. Property `Repo > project`
+## <a name="project"></a>5. Property `GitRepo > project`
 
 **Title:** Project
 
@@ -890,21 +890,21 @@ Must be one of:
 | [item 0](#project_anyOf_i0) |
 | [item 1](#project_anyOf_i1) |
 
-### <a name="project_anyOf_i0"></a>5.1. Property `Repo > project > anyOf > item 0`
+### <a name="project_anyOf_i0"></a>5.1. Property `GitRepo > project > anyOf > item 0`
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-### <a name="project_anyOf_i1"></a>5.2. Property `Repo > project > anyOf > item 1`
+### <a name="project_anyOf_i1"></a>5.2. Property `GitRepo > project > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-## <a name="repo"></a>6. Property `Repo > repo`
+## <a name="repo"></a>6. Property `GitRepo > repo`
 
 **Title:** Repo
 
@@ -915,7 +915,7 @@ Must be one of:
 
 **Description:** The actual remote, host-qualified and lowercase: `github.com/owner/name`. Only github.com is served today. One document may claim a remote. Required.
 
-## <a name="schema"></a>7. Property `Repo > schema`
+## <a name="schema"></a>7. Property `GitRepo > schema`
 
 **Title:** Schema
 

@@ -2,7 +2,7 @@
   "$defs": {
     "GrantsOverride": {
       "additionalProperties": false,
-      "description": "A repo's grants: a block it omits, or a key it leaves out, is inherited from the Broker.",
+      "description": "A repo's grants: a block it omits, or a key it leaves out, is inherited from the GitBroker.",
       "properties": {
         "push": {
           "anyOf": [
@@ -76,7 +76,7 @@
     },
     "NotifyOverride": {
       "additionalProperties": false,
-      "description": "A repo's notification settings: each key it sets overrides the Broker's.",
+      "description": "A repo's notification settings: each key it sets overrides the GitBroker's.",
       "properties": {
         "channel": {
           "anyOf": [
@@ -92,7 +92,7 @@
           "description": "Overrides the root channel for this repo. Default: inherit the root value.",
           "title": "Channel"
         },
-        "on": {
+        "events": {
           "anyOf": [
             {
               "items": {
@@ -106,7 +106,7 @@
           ],
           "default": null,
           "description": "Overrides the root event list for this repo (it replaces it; `[]` is silence). Default: inherit the root value.",
-          "title": "On"
+          "title": "Events"
         }
       },
       "title": "NotifyOverride",
@@ -290,7 +290,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "A member repo. A repo with no document is denied everything; one with a bare document inherits the Broker's defaults.",
+  "description": "A member repo. A repo with no document is denied everything; one with a bare document inherits the GitBroker's defaults.",
   "properties": {
     "grants": {
       "anyOf": [
@@ -302,10 +302,10 @@
         }
       ],
       "default": null,
-      "description": "Overrides the Broker's grants for this repo, key by key. Default: inherit all of them."
+      "description": "Overrides the GitBroker's grants for this repo, key by key. Default: inherit all of them."
     },
     "kind": {
-      "const": "Repo",
+      "const": "GitRepo",
       "description": "The resource type. Required.",
       "title": "Kind",
       "type": "string"
@@ -324,7 +324,7 @@
         }
       ],
       "default": null,
-      "description": "Overrides the Broker's notification settings for this repo, key by key. Default: inherit them."
+      "description": "Overrides the GitBroker's notification settings for this repo, key by key. Default: inherit them."
     },
     "project": {
       "anyOf": [
@@ -357,6 +357,6 @@
     "kind",
     "repo"
   ],
-  "title": "Repo",
+  "title": "GitRepo",
   "type": "object"
 }

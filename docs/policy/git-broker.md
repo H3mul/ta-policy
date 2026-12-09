@@ -1,47 +1,47 @@
-# Broker
+# GitBroker
 
-- [1. Property `Broker > github_apps`](#github_apps)
-  - [1.1. Property `Broker > github_apps > pusher`](#github_apps_pusher)
-    - [1.1.1. Property `Broker > github_apps > pusher > client_id`](#github_apps_pusher_client_id)
-    - [1.1.2. Property `Broker > github_apps > pusher > slug`](#github_apps_pusher_slug)
-  - [1.2. Property `Broker > github_apps > reader`](#github_apps_reader)
-- [2. Property `Broker > grants`](#grants)
-  - [2.1. Property `Broker > grants > push`](#grants_push)
-    - [2.1.1. Property `Broker > grants > push > allow_delete`](#grants_push_allow_delete)
-    - [2.1.2. Property `Broker > grants > push > allow_force`](#grants_push_allow_force)
-    - [2.1.3. Property `Broker > grants > push > allowed_refs`](#grants_push_allowed_refs)
-      - [2.1.3.1. Broker > grants > push > allowed_refs > allowed_refs items](#grants_push_allowed_refs_items)
-    - [2.1.4. Property `Broker > grants > push > ci_read`](#grants_push_ci_read)
-    - [2.1.5. Property `Broker > grants > push > denied_refs`](#grants_push_denied_refs)
-      - [2.1.5.1. Broker > grants > push > denied_refs > denied_refs items](#grants_push_denied_refs_items)
-    - [2.1.6. Property `Broker > grants > push > enabled`](#grants_push_enabled)
-    - [2.1.7. Property `Broker > grants > push > limits`](#grants_push_limits)
-      - [2.1.7.1. Property `Broker > grants > push > limits > max_concurrent`](#grants_push_limits_max_concurrent)
-      - [2.1.7.2. Property `Broker > grants > push > limits > per_day`](#grants_push_limits_per_day)
-      - [2.1.7.3. Property `Broker > grants > push > limits > per_repo_per_day`](#grants_push_limits_per_repo_per_day)
-    - [2.1.8. Property `Broker > grants > push > paths`](#grants_push_paths)
-      - [2.1.8.1. Property `Broker > grants > push > paths > anyOf > item 0`](#grants_push_paths_anyOf_i0)
-        - [2.1.8.1.1. Broker > grants > push > paths > anyOf > item 0 > item 0 items](#grants_push_paths_anyOf_i0_items)
-      - [2.1.8.2. Property `Broker > grants > push > paths > anyOf > item 1`](#grants_push_paths_anyOf_i1)
-  - [2.2. Property `Broker > grants > read`](#grants_read)
-    - [2.2.1. Property `Broker > grants > read > enabled`](#grants_read_enabled)
-    - [2.2.2. Property `Broker > grants > read > ttl`](#grants_read_ttl)
-- [3. Property `Broker > kind`](#kind)
-- [4. Property `Broker > metadata`](#metadata)
-  - [4.1. Property `Broker > metadata > annotations`](#metadata_annotations)
-    - [4.1.1. Property `Broker > metadata > annotations > additionalProperties`](#metadata_annotations_additionalProperties)
-  - [4.2. Property `Broker > metadata > labels`](#metadata_labels)
-    - [4.2.1. Broker > metadata > labels > labels items](#metadata_labels_items)
-  - [4.3. Property `Broker > metadata > name`](#metadata_name)
-- [5. Property `Broker > notify`](#notify)
-  - [5.1. Property `Broker > notify > channel`](#notify_channel)
-    - [5.1.1. Property `Broker > notify > channel > anyOf > item 0`](#notify_channel_anyOf_i0)
-    - [5.1.2. Property `Broker > notify > channel > anyOf > item 1`](#notify_channel_anyOf_i1)
-  - [5.2. Property `Broker > notify > on`](#notify_on)
-    - [5.2.1. Broker > notify > on > NotifyEvent](#notify_on_items)
-- [6. Property `Broker > schema`](#schema)
+- [1. Property `GitBroker > github_apps`](#github_apps)
+  - [1.1. Property `GitBroker > github_apps > pusher`](#github_apps_pusher)
+    - [1.1.1. Property `GitBroker > github_apps > pusher > client_id`](#github_apps_pusher_client_id)
+    - [1.1.2. Property `GitBroker > github_apps > pusher > slug`](#github_apps_pusher_slug)
+  - [1.2. Property `GitBroker > github_apps > reader`](#github_apps_reader)
+- [2. Property `GitBroker > grants`](#grants)
+  - [2.1. Property `GitBroker > grants > push`](#grants_push)
+    - [2.1.1. Property `GitBroker > grants > push > allow_delete`](#grants_push_allow_delete)
+    - [2.1.2. Property `GitBroker > grants > push > allow_force`](#grants_push_allow_force)
+    - [2.1.3. Property `GitBroker > grants > push > allowed_refs`](#grants_push_allowed_refs)
+      - [2.1.3.1. GitBroker > grants > push > allowed_refs > allowed_refs items](#grants_push_allowed_refs_items)
+    - [2.1.4. Property `GitBroker > grants > push > ci_read`](#grants_push_ci_read)
+    - [2.1.5. Property `GitBroker > grants > push > denied_refs`](#grants_push_denied_refs)
+      - [2.1.5.1. GitBroker > grants > push > denied_refs > denied_refs items](#grants_push_denied_refs_items)
+    - [2.1.6. Property `GitBroker > grants > push > enabled`](#grants_push_enabled)
+    - [2.1.7. Property `GitBroker > grants > push > limits`](#grants_push_limits)
+      - [2.1.7.1. Property `GitBroker > grants > push > limits > max_concurrent`](#grants_push_limits_max_concurrent)
+      - [2.1.7.2. Property `GitBroker > grants > push > limits > per_day`](#grants_push_limits_per_day)
+      - [2.1.7.3. Property `GitBroker > grants > push > limits > per_repo_per_day`](#grants_push_limits_per_repo_per_day)
+    - [2.1.8. Property `GitBroker > grants > push > paths`](#grants_push_paths)
+      - [2.1.8.1. Property `GitBroker > grants > push > paths > anyOf > item 0`](#grants_push_paths_anyOf_i0)
+        - [2.1.8.1.1. GitBroker > grants > push > paths > anyOf > item 0 > item 0 items](#grants_push_paths_anyOf_i0_items)
+      - [2.1.8.2. Property `GitBroker > grants > push > paths > anyOf > item 1`](#grants_push_paths_anyOf_i1)
+  - [2.2. Property `GitBroker > grants > read`](#grants_read)
+    - [2.2.1. Property `GitBroker > grants > read > enabled`](#grants_read_enabled)
+    - [2.2.2. Property `GitBroker > grants > read > ttl`](#grants_read_ttl)
+- [3. Property `GitBroker > kind`](#kind)
+- [4. Property `GitBroker > metadata`](#metadata)
+  - [4.1. Property `GitBroker > metadata > annotations`](#metadata_annotations)
+    - [4.1.1. Property `GitBroker > metadata > annotations > additionalProperties`](#metadata_annotations_additionalProperties)
+  - [4.2. Property `GitBroker > metadata > labels`](#metadata_labels)
+    - [4.2.1. GitBroker > metadata > labels > labels items](#metadata_labels_items)
+  - [4.3. Property `GitBroker > metadata > name`](#metadata_name)
+- [5. Property `GitBroker > notify`](#notify)
+  - [5.1. Property `GitBroker > notify > channel`](#notify_channel)
+    - [5.1.1. Property `GitBroker > notify > channel > anyOf > item 0`](#notify_channel_anyOf_i0)
+    - [5.1.2. Property `GitBroker > notify > channel > anyOf > item 1`](#notify_channel_anyOf_i1)
+  - [5.2. Property `GitBroker > notify > events`](#notify_events)
+    - [5.2.1. GitBroker > notify > events > NotifyEvent](#notify_events_items)
+- [6. Property `GitBroker > schema`](#schema)
 
-**Title:** Broker
+**Title:** GitBroker
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -49,7 +49,7 @@
 | **Required**              | No          |
 | **Additional properties** | Not allowed |
 
-**Description:** `policy/broker.yaml`, the policy root: GitHub Apps and the defaults every member inherits. It names no repo.
+**Description:** A file under `policy/brokers/`: the git family's policy root, the GitHub Apps and the defaults every member inherits. It names no repo.
 
 | Property                       | Pattern | Type   | Deprecated | Definition          | Title/Description |
 | ------------------------------ | ------- | ------ | ---------- | ------------------- | ----------------- |
@@ -60,7 +60,7 @@
 | + [notify](#notify )           | No      | object | No         | In #/$defs/Notify   | Notify            |
 | + [schema](#schema )           | No      | const  | No         | -                   | Schema            |
 
-## <a name="github_apps"></a>1. Property `Broker > github_apps`
+## <a name="github_apps"></a>1. Property `GitBroker > github_apps`
 
 **Title:** Apps
 
@@ -78,7 +78,7 @@
 | - [pusher](#github_apps_pusher ) | No      | object | No         | In #/$defs/AppRef                      | AppRef            |
 | - [reader](#github_apps_reader ) | No      | object | No         | Same as [pusher](#github_apps_pusher ) | AppRef            |
 
-### <a name="github_apps_pusher"></a>1.1. Property `Broker > github_apps > pusher`
+### <a name="github_apps_pusher"></a>1.1. Property `GitBroker > github_apps > pusher`
 
 **Title:** AppRef
 
@@ -96,7 +96,7 @@
 | - [client_id](#github_apps_pusher_client_id ) | No      | string | No         | -          | Client Id         |
 | - [slug](#github_apps_pusher_slug )           | No      | string | No         | -          | Slug              |
 
-#### <a name="github_apps_pusher_client_id"></a>1.1.1. Property `Broker > github_apps > pusher > client_id`
+#### <a name="github_apps_pusher_client_id"></a>1.1.1. Property `GitBroker > github_apps > pusher > client_id`
 
 **Title:** Client Id
 
@@ -108,7 +108,7 @@
 
 **Description:** The App's public client id. Default: empty (the App is off).
 
-#### <a name="github_apps_pusher_slug"></a>1.1.2. Property `Broker > github_apps > pusher > slug`
+#### <a name="github_apps_pusher_slug"></a>1.1.2. Property `GitBroker > github_apps > pusher > slug`
 
 **Title:** Slug
 
@@ -120,7 +120,7 @@
 
 **Description:** The App's URL name; onboarding finds its installation by it. Default: empty.
 
-### <a name="github_apps_reader"></a>1.2. Property `Broker > github_apps > reader`
+### <a name="github_apps_reader"></a>1.2. Property `GitBroker > github_apps > reader`
 
 **Title:** AppRef
 
@@ -133,7 +133,7 @@
 
 **Description:** The read-only App that mints members' read tokens. Default: off.
 
-## <a name="grants"></a>2. Property `Broker > grants`
+## <a name="grants"></a>2. Property `GitBroker > grants`
 
 **Title:** Grants
 
@@ -144,14 +144,14 @@
 | **Additional properties** | Not allowed    |
 | **Defined in**            | #/$defs/Grants |
 
-**Description:** The defaults every member's grants start from; a Repo document overrides them key by key. Required: nothing is implied.
+**Description:** The defaults every member's grants start from; a GitRepo document overrides them key by key. Required: nothing is implied.
 
 | Property                | Pattern | Type   | Deprecated | Definition           | Title/Description |
 | ----------------------- | ------- | ------ | ---------- | -------------------- | ----------------- |
 | + [push](#grants_push ) | No      | object | No         | In #/$defs/PushGrant | PushGrant         |
 | + [read](#grants_read ) | No      | object | No         | In #/$defs/ReadGrant | ReadGrant         |
 
-### <a name="grants_push"></a>2.1. Property `Broker > grants > push`
+### <a name="grants_push"></a>2.1. Property `GitBroker > grants > push`
 
 **Title:** PushGrant
 
@@ -175,7 +175,7 @@
 | + [limits](#grants_push_limits )             | No      | object          | No         | In #/$defs/PushLimits | PushLimits        |
 | - [paths](#grants_push_paths )               | No      | Combination     | No         | -                     | Paths             |
 
-#### <a name="grants_push_allow_delete"></a>2.1.1. Property `Broker > grants > push > allow_delete`
+#### <a name="grants_push_allow_delete"></a>2.1.1. Property `GitBroker > grants > push > allow_delete`
 
 **Title:** Allow Delete
 
@@ -186,7 +186,7 @@
 
 **Description:** Whether a non-default ref may be deleted. The default branch is never deleted. Required at the root.
 
-#### <a name="grants_push_allow_force"></a>2.1.2. Property `Broker > grants > push > allow_force`
+#### <a name="grants_push_allow_force"></a>2.1.2. Property `GitBroker > grants > push > allow_force`
 
 **Title:** Allow Force
 
@@ -197,7 +197,7 @@
 
 **Description:** Whether a non-default ref may be force-pushed. The default branch is always fast-forward only. Required at the root.
 
-#### <a name="grants_push_allowed_refs"></a>2.1.3. Property `Broker > grants > push > allowed_refs`
+#### <a name="grants_push_allowed_refs"></a>2.1.3. Property `GitBroker > grants > push > allowed_refs`
 
 **Title:** Allowed Refs
 
@@ -220,14 +220,14 @@
 | ----------------------------------------------------- | ----------- |
 | [allowed_refs items](#grants_push_allowed_refs_items) | -           |
 
-##### <a name="grants_push_allowed_refs_items"></a>2.1.3.1. Broker > grants > push > allowed_refs > allowed_refs items
+##### <a name="grants_push_allowed_refs_items"></a>2.1.3.1. GitBroker > grants > push > allowed_refs > allowed_refs items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-#### <a name="grants_push_ci_read"></a>2.1.4. Property `Broker > grants > push > ci_read`
+#### <a name="grants_push_ci_read"></a>2.1.4. Property `GitBroker > grants > push > ci_read`
 
 **Title:** Ci Read
 
@@ -238,7 +238,7 @@
 
 **Description:** Whether the read tokens for this member also read checks, Actions runs and statuses (the Reader App must have those permissions). Required at the root.
 
-#### <a name="grants_push_denied_refs"></a>2.1.5. Property `Broker > grants > push > denied_refs`
+#### <a name="grants_push_denied_refs"></a>2.1.5. Property `GitBroker > grants > push > denied_refs`
 
 **Title:** Denied Refs
 
@@ -261,14 +261,14 @@
 | --------------------------------------------------- | ----------- |
 | [denied_refs items](#grants_push_denied_refs_items) | -           |
 
-##### <a name="grants_push_denied_refs_items"></a>2.1.5.1. Broker > grants > push > denied_refs > denied_refs items
+##### <a name="grants_push_denied_refs_items"></a>2.1.5.1. GitBroker > grants > push > denied_refs > denied_refs items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-#### <a name="grants_push_enabled"></a>2.1.6. Property `Broker > grants > push > enabled`
+#### <a name="grants_push_enabled"></a>2.1.6. Property `GitBroker > grants > push > enabled`
 
 **Title:** Enabled
 
@@ -279,7 +279,7 @@
 
 **Description:** Whether the gate accepts pushes for this member. Required at the root.
 
-#### <a name="grants_push_limits"></a>2.1.7. Property `Broker > grants > push > limits`
+#### <a name="grants_push_limits"></a>2.1.7. Property `GitBroker > grants > push > limits`
 
 **Title:** PushLimits
 
@@ -298,7 +298,7 @@
 | + [per_day](#grants_push_limits_per_day )                   | No      | integer | No         | -          | Per Day           |
 | + [per_repo_per_day](#grants_push_limits_per_repo_per_day ) | No      | integer | No         | -          | Per Repo Per Day  |
 
-##### <a name="grants_push_limits_max_concurrent"></a>2.1.7.1. Property `Broker > grants > push > limits > max_concurrent`
+##### <a name="grants_push_limits_max_concurrent"></a>2.1.7.1. Property `GitBroker > grants > push > limits > max_concurrent`
 
 **Title:** Max Concurrent
 
@@ -313,7 +313,7 @@
 | ------------ | ------ |
 | **Minimum**  | &ge; 1 |
 
-##### <a name="grants_push_limits_per_day"></a>2.1.7.2. Property `Broker > grants > push > limits > per_day`
+##### <a name="grants_push_limits_per_day"></a>2.1.7.2. Property `GitBroker > grants > push > limits > per_day`
 
 **Title:** Per Day
 
@@ -328,7 +328,7 @@
 | ------------ | ------ |
 | **Minimum**  | &ge; 1 |
 
-##### <a name="grants_push_limits_per_repo_per_day"></a>2.1.7.3. Property `Broker > grants > push > limits > per_repo_per_day`
+##### <a name="grants_push_limits_per_repo_per_day"></a>2.1.7.3. Property `GitBroker > grants > push > limits > per_repo_per_day`
 
 **Title:** Per Repo Per Day
 
@@ -343,7 +343,7 @@
 | ------------ | ------ |
 | **Minimum**  | &ge; 1 |
 
-#### <a name="grants_push_paths"></a>2.1.8. Property `Broker > grants > push > paths`
+#### <a name="grants_push_paths"></a>2.1.8. Property `GitBroker > grants > push > paths`
 
 **Title:** Paths
 
@@ -361,7 +361,7 @@
 | [item 0](#grants_push_paths_anyOf_i0) |
 | [item 1](#grants_push_paths_anyOf_i1) |
 
-##### <a name="grants_push_paths_anyOf_i0"></a>2.1.8.1. Property `Broker > grants > push > paths > anyOf > item 0`
+##### <a name="grants_push_paths_anyOf_i0"></a>2.1.8.1. Property `GitBroker > grants > push > paths > anyOf > item 0`
 
 |              |                   |
 | ------------ | ----------------- |
@@ -380,21 +380,21 @@
 | ------------------------------------------------- | ----------- |
 | [item 0 items](#grants_push_paths_anyOf_i0_items) | -           |
 
-###### <a name="grants_push_paths_anyOf_i0_items"></a>2.1.8.1.1. Broker > grants > push > paths > anyOf > item 0 > item 0 items
+###### <a name="grants_push_paths_anyOf_i0_items"></a>2.1.8.1.1. GitBroker > grants > push > paths > anyOf > item 0 > item 0 items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-##### <a name="grants_push_paths_anyOf_i1"></a>2.1.8.2. Property `Broker > grants > push > paths > anyOf > item 1`
+##### <a name="grants_push_paths_anyOf_i1"></a>2.1.8.2. Property `GitBroker > grants > push > paths > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-### <a name="grants_read"></a>2.2. Property `Broker > grants > read`
+### <a name="grants_read"></a>2.2. Property `GitBroker > grants > read`
 
 **Title:** ReadGrant
 
@@ -412,7 +412,7 @@
 | + [enabled](#grants_read_enabled ) | No      | boolean | No         | -          | Enabled           |
 | + [ttl](#grants_read_ttl )         | No      | string  | No         | -          | Ttl               |
 
-#### <a name="grants_read_enabled"></a>2.2.1. Property `Broker > grants > read > enabled`
+#### <a name="grants_read_enabled"></a>2.2.1. Property `GitBroker > grants > read > enabled`
 
 **Title:** Enabled
 
@@ -423,7 +423,7 @@
 
 **Description:** Whether the sandbox may read this member: when git asks, the broker mints a one-repo read token. A repo that is not a member is never served. Required at the root.
 
-#### <a name="grants_read_ttl"></a>2.2.2. Property `Broker > grants > read > ttl`
+#### <a name="grants_read_ttl"></a>2.2.2. Property `GitBroker > grants > read > ttl`
 
 **Title:** Ttl
 
@@ -434,7 +434,7 @@
 
 **Description:** How long the read credential the broker hands out lives, as a number plus s, m or h (`30m`). A request cannot ask for another; GitHub's own 1 hour limit on installation tokens caps anything longer. Required at the root.
 
-## <a name="kind"></a>3. Property `Broker > kind`
+## <a name="kind"></a>3. Property `GitBroker > kind`
 
 **Title:** Kind
 
@@ -445,9 +445,9 @@
 
 **Description:** The resource type. Required.
 
-Specific value: `"Broker"`
+Specific value: `"GitBroker"`
 
-## <a name="metadata"></a>4. Property `Broker > metadata`
+## <a name="metadata"></a>4. Property `GitBroker > metadata`
 
 **Title:** Metadata
 
@@ -466,7 +466,7 @@ Specific value: `"Broker"`
 | - [labels](#metadata_labels )           | No      | array of string | No         | -          | Labels            |
 | + [name](#metadata_name )               | No      | string          | No         | -          | Name              |
 
-### <a name="metadata_annotations"></a>4.1. Property `Broker > metadata > annotations`
+### <a name="metadata_annotations"></a>4.1. Property `GitBroker > metadata > annotations`
 
 **Title:** Annotations
 
@@ -482,14 +482,14 @@ Specific value: `"Broker"`
 | ------------------------------------------------- | ------- | ------ | ---------- | ---------- | ----------------- |
 | - [](#metadata_annotations_additionalProperties ) | No      | string | No         | -          | -                 |
 
-#### <a name="metadata_annotations_additionalProperties"></a>4.1.1. Property `Broker > metadata > annotations > additionalProperties`
+#### <a name="metadata_annotations_additionalProperties"></a>4.1.1. Property `GitBroker > metadata > annotations > additionalProperties`
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-### <a name="metadata_labels"></a>4.2. Property `Broker > metadata > labels`
+### <a name="metadata_labels"></a>4.2. Property `GitBroker > metadata > labels`
 
 **Title:** Labels
 
@@ -512,14 +512,14 @@ Specific value: `"Broker"`
 | -------------------------------------- | ----------- |
 | [labels items](#metadata_labels_items) | -           |
 
-#### <a name="metadata_labels_items"></a>4.2.1. Broker > metadata > labels > labels items
+#### <a name="metadata_labels_items"></a>4.2.1. GitBroker > metadata > labels > labels items
 
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | No       |
 
-### <a name="metadata_name"></a>4.3. Property `Broker > metadata > name`
+### <a name="metadata_name"></a>4.3. Property `GitBroker > metadata > name`
 
 **Title:** Name
 
@@ -530,7 +530,7 @@ Specific value: `"Broker"`
 
 **Description:** The unique identifier other documents reference this one by: lowercase letters, digits, `.`, `_` and `-`, at most 63 characters, unique among documents of the same kind. Required.
 
-## <a name="notify"></a>5. Property `Broker > notify`
+## <a name="notify"></a>5. Property `GitBroker > notify`
 
 **Title:** Notify
 
@@ -546,9 +546,9 @@ Specific value: `"Broker"`
 | Property                      | Pattern | Type        | Deprecated | Definition | Title/Description |
 | ----------------------------- | ------- | ----------- | ---------- | ---------- | ----------------- |
 | - [channel](#notify_channel ) | No      | Combination | No         | -          | Channel           |
-| + [on](#notify_on )           | No      | array       | No         | -          | On                |
+| + [events](#notify_events )   | No      | array       | No         | -          | Events            |
 
-### <a name="notify_channel"></a>5.1. Property `Broker > notify > channel`
+### <a name="notify_channel"></a>5.1. Property `GitBroker > notify > channel`
 
 **Title:** Channel
 
@@ -566,7 +566,7 @@ Specific value: `"Broker"`
 | [item 0](#notify_channel_anyOf_i0) |
 | [item 1](#notify_channel_anyOf_i1) |
 
-#### <a name="notify_channel_anyOf_i0"></a>5.1.1. Property `Broker > notify > channel > anyOf > item 0`
+#### <a name="notify_channel_anyOf_i0"></a>5.1.1. Property `GitBroker > notify > channel > anyOf > item 0`
 
 |              |          |
 | ------------ | -------- |
@@ -577,16 +577,16 @@ Specific value: `"Broker"`
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Must match regular expression** | ```^[a-z0-9][a-z0-9_-]{0,63}$``` [Test](https://regex101.com/?regex=%5E%5Ba-z0-9%5D%5Ba-z0-9_-%5D%7B0%2C63%7D%24) |
 
-#### <a name="notify_channel_anyOf_i1"></a>5.1.2. Property `Broker > notify > channel > anyOf > item 1`
+#### <a name="notify_channel_anyOf_i1"></a>5.1.2. Property `GitBroker > notify > channel > anyOf > item 1`
 
 |              |        |
 | ------------ | ------ |
 | **Type**     | `null` |
 | **Required** | No     |
 
-### <a name="notify_on"></a>5.2. Property `Broker > notify > on`
+### <a name="notify_events"></a>5.2. Property `GitBroker > notify > events`
 
-**Title:** On
+**Title:** Events
 
 |              |         |
 | ------------ | ------- |
@@ -603,11 +603,11 @@ Specific value: `"Broker"`
 | **Additional items** | False              |
 | **Tuple validation** | See below          |
 
-| Each item of this array must be | Description                                   |
-| ------------------------------- | --------------------------------------------- |
-| [NotifyEvent](#notify_on_items) | The pull-request events a repo can notify on. |
+| Each item of this array must be     | Description                                   |
+| ----------------------------------- | --------------------------------------------- |
+| [NotifyEvent](#notify_events_items) | The pull-request events a repo can notify on. |
 
-#### <a name="notify_on_items"></a>5.2.1. Broker > notify > on > NotifyEvent
+#### <a name="notify_events_items"></a>5.2.1. GitBroker > notify > events > NotifyEvent
 
 **Title:** NotifyEvent
 
@@ -624,7 +624,7 @@ Must be one of:
 * "pr_merged"
 * "pr_stalled"
 
-## <a name="schema"></a>6. Property `Broker > schema`
+## <a name="schema"></a>6. Property `GitBroker > schema`
 
 **Title:** Schema
 

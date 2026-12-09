@@ -106,17 +106,17 @@
           "description": "The chat channel for this repo's notices. Default: none, which is the controller's default channel.",
           "title": "Channel"
         },
-        "on": {
+        "events": {
           "description": "The events that post a notice: `pr_open` (a pull request is ready for review), `pr_merged` (the outcome of a pull request a CI merger handles), `pr_stalled` (a watched pull request had no outcome in the watch window). A list replaces the inherited one; `[]` is silence. Required at the root.",
           "items": {
             "$ref": "#/$defs/NotifyEvent"
           },
-          "title": "On",
+          "title": "Events",
           "type": "array"
         }
       },
       "required": [
-        "on"
+        "events"
       ],
       "title": "Notify",
       "type": "object"
@@ -259,7 +259,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "`policy/broker.yaml`, the policy root: GitHub Apps and the defaults every member inherits. It names no repo.",
+  "description": "A file under `policy/brokers/`: the git family's policy root, the GitHub Apps and the defaults every member inherits. It names no repo.",
   "properties": {
     "github_apps": {
       "$ref": "#/$defs/Apps",
@@ -267,10 +267,10 @@
     },
     "grants": {
       "$ref": "#/$defs/Grants",
-      "description": "The defaults every member's grants start from; a Repo document overrides them key by key. Required: nothing is implied."
+      "description": "The defaults every member's grants start from; a GitRepo document overrides them key by key. Required: nothing is implied."
     },
     "kind": {
-      "const": "Broker",
+      "const": "GitBroker",
       "description": "The resource type. Required.",
       "title": "Kind",
       "type": "string"
@@ -297,6 +297,6 @@
     "grants",
     "notify"
   ],
-  "title": "Broker",
+  "title": "GitBroker",
   "type": "object"
 }
