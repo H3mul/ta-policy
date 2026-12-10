@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../schema/git-repo.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/H3mul/terracotta-army/v0.2.5/schema/git-repo.schema.json
 # The sync worker's `mem-sync export` pushes contributions/<project>/<developer>/<time>.json to main through the gate.
 # Everything else in the store (merged/, profiles/, .merge-state.json) is written by the operator's merge, not from the workspace.
 schema: 1

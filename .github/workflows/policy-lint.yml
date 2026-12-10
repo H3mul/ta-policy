@@ -29,14 +29,5 @@ jobs:
       - name: The tree has a GitBroker document (the engine only warns; without one the whole git family denies everything)
         run: |
           grep -rqs '^kind: GitBroker' head/policy/brokers
-      - name: Schemas are current (schema/ is generated from the engine's models)
-        run: |
-          v/bin/terracotta-general policy schema "$RUNNER_TEMP/schema"
-          diff -r "$RUNNER_TEMP/schema" head/schema
-      - name: Generated key reference is current (docs/policy/ comes from schema/)
-        run: |
-          v/bin/pip install -q json-schema-for-humans==1.5.1
-          PATH="$PWD/v/bin:$PATH" base/tools/gen_docs.sh "$RUNNER_TEMP/docs" head/schema
-          diff -r "$RUNNER_TEMP/docs" head/docs/policy
       - name: Every policy file starts with its schema comment
         run: python3 base/tools/lint_headers.py head/policy

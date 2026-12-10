@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../schema/git-repo.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/H3mul/terracotta-army/v0.2.5/schema/git-repo.schema.json
 schema: 1
 kind: GitRepo
 metadata:

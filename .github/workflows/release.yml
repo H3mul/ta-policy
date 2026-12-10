@@ -5,7 +5,7 @@ name: release
 on:
   push:
     branches: [main]
-    paths: ["policy/**", "schema/**", "ENGINE_REF"]
+    paths: ["policy/**", "ENGINE_REF"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,8 +27,6 @@ jobs:
       - name: Validate again, on the commit being released
         run: |
           v/bin/terracotta-general policy validate policy
-          v/bin/terracotta-general policy schema "$RUNNER_TEMP/schema"
-          diff -r "$RUNNER_TEMP/schema" schema
           python3 tools/lint_headers.py policy
       - name: Pack
         run: |
