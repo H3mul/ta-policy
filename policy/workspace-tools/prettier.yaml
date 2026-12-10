@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/H3mul/terracotta-army/v0.2.5/schema/workspace-tool.schema.json
+# Example, npm backend: pinned exactly; the workspace installs it with lifecycle scripts off.
+schema: 1
+kind: WorkspaceTool
+metadata:
+  name: prettier
+  annotations:
+    why: "format the Markdown and YAML in the spec repos"
+pin:
+  backend: npm
+  tool: prettier
+  version: 3.10.2

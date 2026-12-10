@@ -14,6 +14,8 @@ one keeps serving.
 
     policy/brokers/git.yaml   the `GitBroker` document: the `grants` and `notify` defaults every member starts from. No repo names.
     policy/repos/*.yaml       `GitRepo` documents: any file name, one or more per file; `metadata.name` is the handle, `repo` the remote
+    policy/workspace-tools/*.yaml  `WorkspaceTool` documents: one extra tool the workspace may install (exact pin, checksums for the github backend).
+                              Agents file these with `ws tool request`; merging the PR approves the tool. The CI installs each pin once.
     ENGINE_REF                the terracotta-army tag or commit whose loader, models, schemas and key reference judge this repo
 
 Every file is a typed document: `schema: 1`, `kind` (the resource type) and `metadata.name` (its unique identifier).

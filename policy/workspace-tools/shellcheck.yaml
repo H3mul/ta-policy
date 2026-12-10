@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/H3mul/terracotta-army/v0.2.5/schema/workspace-tool.schema.json
+# Example, github backend: a release asset has no registry, so the checksum per platform is required and mise refuses a mismatch.
+# `ws tool request koalaman/shellcheck --backend github --version 0.10.0 --sha256 linux-x64=HEX,linux-arm64=HEX --why "..."`
+schema: 1
+kind: WorkspaceTool
+metadata:
+  name: shellcheck
+  annotations:
+    why: "lint the workspace and supervisor shell scripts"
+pin:
+  backend: github
+  tool: koalaman/shellcheck
+  version: 0.10.0
+  sha256:
+    linux-x64: 6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87
+    linux-arm64: 324a7e89de8fa2aed0d0c28f3dab59cf84c6d74264022c00c22af665ed1a09bb
