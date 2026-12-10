@@ -38,8 +38,7 @@ Regenerate after an engine change: `terracotta-general policy schema schema && t
 2. Settings, Branches, protect `main` (or a ruleset): require a pull request (0 approvals; you cannot approve
    your own), require the status check `check`, and include administrators. Agents (the Pusher) push only `ta/**`;
    the admin-role bypass, if any, is pull-request mode only. Agents reach this repo through the git gate like any member.
-3. Put the GitHub Apps' public identifiers under `github_apps:` in `policy/brokers/git.yaml` (the client id of the
-   Reader and the Pusher; the keys stay in the broker's deployment). Installing a repo on an App is a manual step (GitHub lets no credential we hold do it, A16): onboarding prints the repo names
+3. The GitHub Apps' client ids and keys live in the broker's and the gate's deployment (`TG_GITHUB_APP_*_CLIENT_ID` and the PEM files in the Flux secret); policy never names an App. Installing a repo on an App is a manual step (GitHub lets no credential we hold do it, A16): onboarding prints the repo names
    and the settings link for it.
 4. Settings, Releases: turn on immutable releases. Confirm no tag ruleset blocks the Actions bot from creating a release tag.
 5. Flux gives the broker and the gate `TG_POLICY_SOURCE=release` and `TG_POLICY_REPO=<owner>/ta-policy`; there is no ConfigMap.
