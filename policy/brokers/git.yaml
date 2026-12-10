@@ -5,11 +5,6 @@ schema: 1
 kind: GitBroker
 metadata:
   name: default
-github_apps:
-  reader:
-    client_id: Iv23lizxAZNTJWiJrCLD
-  pusher:
-    client_id: Iv23limRCQY2lISA4WbN
 grants:
   read:
     enabled: true
