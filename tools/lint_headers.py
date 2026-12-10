@@ -6,7 +6,7 @@
 
 The schemas live in the engine repo, one per tag, so the header is a URL pinned to the tag in `ENGINE_REF`:
 `https://raw.githubusercontent.com/H3mul/terracotta-army/<ENGINE_REF>/schema/<kind>.schema.json`. A floating ref would let the editor judge
-a file by a different engine than CI. Files under `brokers/` use `git-broker`, files under `repos/` use `git-repo`."""
+a file by a different engine than CI. Files under `brokers/` use `git-broker`, `repos/` use `git-repo`, `workspace-tools/` use `workspace-tool`."""
 from __future__ import annotations
 
 import pathlib
@@ -15,7 +15,7 @@ import sys
 
 ENGINE = "H3mul/terracotta-army"
 HEADER = re.compile(r"# yaml-language-server: \$schema=(\S+)")
-KINDS = (("brokers", "git-broker"), ("repos", "git-repo"))
+KINDS = (("brokers", "git-broker"), ("repos", "git-repo"), ("workspace-tools", "workspace-tool"))
 
 
 def url(ref: str, kind: str) -> str:
