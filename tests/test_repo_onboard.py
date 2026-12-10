@@ -62,7 +62,7 @@ class Onboard(unittest.TestCase):
         code, out, _ = self.go("h3mul/x", "--apply")
         self.assertEqual(code, 0)
         text = (self.policy / "repos/x.yaml").read_text()
-        self.assertTrue(text.startswith(onboard.HEADER))
+        self.assertTrue(text.startswith(onboard.header()))
         self.assertIn("onboard.ta/visibility: private", text)
         self.assertIn("h3mul/x", load_tree(self.policy).repos)
         self.assertIn(["git", "switch", "-c", "repo-onboard/x"], self.run.calls)

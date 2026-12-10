@@ -1,34 +1,56 @@
 #!/usr/bin/env python3
 """Every file of a policy tree starts with the comment that gives editors its schema (yaml-language-server).
 
-    lint_headers.py policy
+    lint_headers.py policy         check
+    lint_headers.py --fix policy   rewrite every header to the current ENGINE_REF (run it in the PR that bumps ENGINE_REF)
 
-Every file under `brokers/` must point at `schema/git-broker.schema.json` and every file under `repos/` at `schema/git-repo.schema.json`, by a relative
-path that exists (a file's directory depth is free, so the path is checked, not spelled)."""
+The schemas live in the engine repo, one per tag, so the header is a URL pinned to the tag in `ENGINE_REF`:
+`https://raw.githubusercontent.com/H3mul/terracotta-army/<ENGINE_REF>/schema/<kind>.schema.json`. A floating ref would let the editor judge
+a file by a different engine than CI. Files under `brokers/` use `git-broker`, `repos/` use `git-repo`, `workspace-tools/` use `workspace-tool`."""
 from __future__ import annotations
 
 import pathlib
 import re
 import sys
 
+ENGINE = "H3mul/terracotta-army"
 HEADER = re.compile(r"# yaml-language-server: \$schema=(\S+)")
+KINDS = (("brokers", "git-broker"), ("repos", "git-repo"), ("workspace-tools", "workspace-tool"))
 
 
-def problems(tree: pathlib.Path) -> list[str]:
-    root = tree.resolve().parent
+def url(ref: str, kind: str) -> str:
+    return f"https://raw.githubusercontent.com/{ENGINE}/{ref}/schema/{kind}.schema.json"
+
+
+def header(ref: str, kind: str) -> str:
+    return f"# yaml-language-server: $schema={url(ref, kind)}\n"
+
+
+def engine_ref(tree: pathlib.Path) -> str:
+    return (tree.resolve().parent / "ENGINE_REF").read_text().strip()
+
+
+def problems(tree: pathlib.Path, fix: bool = False) -> list[str]:
+    ref = engine_ref(tree)
     out = []
-    files = [(f, kind) for sub, kind in (("brokers", "git-broker"), ("repos", "git-repo")) for f in sorted((tree / sub).rglob("*.yaml"))]
-    for f, kind in files:
-        m = HEADER.match(f.read_text().split("\n", 1)[0])
-        want = root / "schema" / f"{kind}.schema.json"
-        if not m or (f.parent / m.group(1)).resolve() != want:
-            out.append(f"{f}: first line is not `# yaml-language-server: $schema=<relative path to schema/{kind}.schema.json>`")
+    for sub, kind in KINDS:
+        for f in sorted((tree / sub).rglob("*.yaml")):
+            text = f.read_text()
+            m = HEADER.match(text.split("\n", 1)[0])
+            if m and m.group(1) == url(ref, kind):
+                continue
+            if fix:
+                body = text.split("\n", 1)[1] if m else text
+                f.write_text(header(ref, kind) + body)
+            else:
+                out.append(f"{f}: first line is not `# yaml-language-server: $schema={url(ref, kind)}` (ENGINE_REF is {ref}; `tools/lint_headers.py --fix policy` rewrites it)")
     return out
 
 
 def main(argv: list[str]) -> int:
-    bad = problems(pathlib.Path(argv[0]))
-    print("\n".join(bad) or "headers ok")
+    fix = argv[:1] == ["--fix"]
+    bad = problems(pathlib.Path(argv[-1]), fix)
+    print("\n".join(bad) or ("headers rewritten" if fix else "headers ok"))
     return 1 if bad else 0
 
 

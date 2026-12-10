@@ -26,17 +26,16 @@ jobs:
           v/bin/pip install -q "terracotta-general @ git+https://github.com/H3mul/terracotta-army@$(cat base/ENGINE_REF)#subdirectory=general"
       - name: Validate the policy tree (every file, then the invariants across them)
         run: v/bin/terracotta-general policy validate head/policy
+      - name: Approved workspace tools resolve (each WorkspaceTool pin installs once, as a workspace would; a tool is downloaded, never run)
+        # mise is the release the workspace image pins (workspace/Dockerfile MISE_VERSION), checked by SHA-256. npm lifecycle scripts and
+        # pipx source builds are off, so no code from a requested package executes in this job.
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/mise.tgz" https://github.com/jdx/mise/releases/download/v2026.11.9/mise-v2026.11.9-linux-x64.tar.gz
+          echo "23ba592fcbc61f057e2b82c1eafd085832712ba0c759b714ca16cd06babca378  $RUNNER_TEMP/mise.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/mise" && tar -xzf "$RUNNER_TEMP/mise.tgz" -C "$RUNNER_TEMP/mise" --strip-components=1
+          PATH="$RUNNER_TEMP/mise/bin:$PATH" v/bin/python base/tools/verify_tools.py head/policy
       - name: The tree has a GitBroker document (the engine only warns; without one the whole git family denies everything)
         run: |
           grep -rqs '^kind: GitBroker' head/policy/brokers
-      - name: Schemas are current (schema/ is generated from the engine's models)
-        run: |
-          v/bin/terracotta-general policy schema "$RUNNER_TEMP/schema"
-          diff -r "$RUNNER_TEMP/schema" head/schema
-      - name: Generated key reference is current (docs/policy/ comes from schema/)
-        run: |
-          v/bin/pip install -q json-schema-for-humans==1.5.1
-          PATH="$PWD/v/bin:$PATH" base/tools/gen_docs.sh "$RUNNER_TEMP/docs" head/schema
-          diff -r "$RUNNER_TEMP/docs" head/docs/policy
       - name: Every policy file starts with its schema comment
         run: python3 base/tools/lint_headers.py head/policy

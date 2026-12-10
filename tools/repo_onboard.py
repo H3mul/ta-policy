@@ -22,6 +22,7 @@ import json
 import pathlib
 import re
 import subprocess
+import importlib.util
 import sys
 import time
 from collections.abc import Callable
@@ -31,7 +32,16 @@ import yaml
 from terracotta_general.policy_tree import GitRepo, TreeError, load_tree
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEADER = "# yaml-language-server: $schema=../../schema/git-repo.schema.json\n"
+
+
+def header() -> str:
+    """The schema comment of a new document: the engine's schema at the tag in ENGINE_REF (tools/lint_headers.py checks it)."""
+    spec = importlib.util.spec_from_file_location("lint_headers", ROOT / "tools" / "lint_headers.py")
+    lint = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lint)
+    return lint.header((ROOT / "ENGINE_REF").read_text().strip(), "git-repo")
+
+
 SLUG = re.compile(r"^[\w.-]+/[\w.-]+$")
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -53,7 +63,7 @@ def render(remote: str, name: str, private: bool, today: str) -> str:
     doc = GitRepo.model_validate({
         "schema": 1, "kind": "GitRepo", "repo": remote,
         "metadata": {"name": name, "annotations": {"onboard.ta/verified-at": today, "onboard.ta/visibility": "private" if private else "public"}}})
-    return HEADER + yaml.safe_dump(doc.model_dump(mode="json", by_alias=True, exclude_unset=True), sort_keys=False)
+    return header() + yaml.safe_dump(doc.model_dump(mode="json", by_alias=True, exclude_unset=True), sort_keys=False)
 
 
 def main(argv: list[str], run: Run = subprocess.run, policy: pathlib.Path = ROOT / "policy") -> int:

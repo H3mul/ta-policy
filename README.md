@@ -12,24 +12,25 @@ one keeps serving.
 
 ## Layout
 
-    policy/brokers/git.yaml   the `GitBroker` document: GitHub Apps, and the `grants` and `notify` defaults every member starts from. No repo names.
+    policy/brokers/git.yaml   the `GitBroker` document: the `grants` and `notify` defaults every member starts from. No repo names.
     policy/repos/*.yaml       `GitRepo` documents: any file name, one or more per file; `metadata.name` is the handle, `repo` the remote
-    schema/*.json             generated from the engine's models (`terracotta-general policy schema schema`)
-    docs/policy/              the generated key reference: every key, its meaning and its default
-    ENGINE_REF                the terracotta-army tag or commit whose loader and models judge this repo
+    policy/workspace-tools/*.yaml  `WorkspaceTool` documents: one extra tool the workspace may install (exact pin, checksums for the github backend).
+                              Agents file these with `ws tool request`; merging the PR approves the tool. The CI installs each pin once.
+    ENGINE_REF                the terracotta-army tag or commit whose loader, models, schemas and key reference judge this repo
 
 Every file is a typed document: `schema: 1`, `kind` (the resource type) and `metadata.name` (its unique identifier).
 Membership is a `GitRepo` document: a repo with no document is denied everything, and a document with no `grants` inherits the
 `GitBroker` defaults. A document overrides them key by key (lists replace); `metadata.labels` select, `metadata.annotations`
-are notes nothing may decide on. Every key and its behaviour is in [docs/policy/git-broker.md](docs/policy/git-broker.md) and
-[docs/policy/git-repo.md](docs/policy/git-repo.md); there is no second list to keep in step. Editors: point yaml-language-server at
-the schema; each file already starts with the comment that does it (`# yaml-language-server: $schema=...`).
+are notes nothing may decide on. Every key and its behaviour is in the key reference of the engine release in `ENGINE_REF`
+(`https://github.com/H3mul/terracotta-army/blob/<ENGINE_REF>/docs/policy/git-repo.md` and `git-broker.md`); the schemas are `schema/*.json` at the same tag.
+Editors: each file starts with the comment that points yaml-language-server at its schema there (`# yaml-language-server: $schema=https://raw.githubusercontent.com/...`);
+it needs the network, or the editor's cache.
 
 To add a repo by hand, create `policy/repos/<name>.yaml` with `schema: 1`, `kind: GitRepo`, `metadata.name` and
 `repo: github.com/<owner>/<name>` (lower case), and run `terracotta-general policy validate policy`. Or use
 `tools/repo_onboard.py` (below).
 
-Regenerate after an engine change: `terracotta-general policy schema schema && tools/gen_docs.sh` (CI diffs both).
+After bumping `ENGINE_REF`, run `tools/lint_headers.py --fix policy` in the same PR to move every schema comment to the new tag (CI checks it).
 
 ## One-time setup (the repo owner)
 

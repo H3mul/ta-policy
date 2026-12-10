@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../schema/git-broker.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/H3mul/terracotta-army/v0.2.5/schema/git-broker.schema.json
 # The policy root: metadata and the defaults every member repo starts from (policy/repos/*.yaml override them key by key).
 # It names no repo: membership is a GitRepo document, and a repo with no document is denied everything.
 schema: 1

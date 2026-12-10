@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/H3mul/terracotta-army/v0.2.5/schema/workspace-tool.schema.json
+# Example, aqua backend: aqua verifies the download through its own registry, so no sha256 here.
+# Agents propose documents like this with `ws tool request jqlang/jq --version 1.8.2 --why "..."`; merging the PR approves the tool.
+schema: 1
+kind: WorkspaceTool
+metadata:
+  name: jq
+  annotations:
+    why: "inspect the JSON the broker and gh return"
+pin:
+  backend: aqua
+  tool: jqlang/jq
+  version: 1.8.2
