@@ -4,3 +4,7 @@ kind: GitRepo
 metadata:
   name: openspec
 repo: github.com/h3mul/openspec
+grants:
+  push:
+    limits:
+      per_repo_per_day: 120 # spec work is many small PRs a day (20+ on 2026-12-12 hit the root 24); ta-git-gate 7.15

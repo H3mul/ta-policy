@@ -18,7 +18,7 @@ grants:
     allow_delete: true
     limits:
       per_repo_per_day: 24
-      per_day: 100
+      per_day: 300 # all repos together; the hourly mem-sync export alone is 24 a day; ta-git-gate 7.15
       max_concurrent: 4
 notify:
   events: [pr_open, pr_stalled]
